@@ -95,6 +95,15 @@ export {
 export { AR_TIMEZONE, formatDateTimeAR } from './dates.js';
 export type { FormatDateTimeAROptions } from './dates.js';
 export { roundHalfUp, roundHalfEven } from './rounding.js';
+export {
+  MONTO_IDENTIFICACION_CONSUMIDOR_FINAL,
+  TRIBUTOS_TRANSPARENCIA_FISCAL,
+  alcanzaMontoIdentificacion,
+  errorMontoIdentificacion,
+  errorTributosTransparencia,
+  sumarTransparenciaFiscal,
+} from './normativa.js';
+export type { TransparenciaFiscal } from './normativa.js';
 export { generarUrlQR, QR_URL } from './qr.js';
 export type { QRInput, QROptions } from './qr.js';
 
