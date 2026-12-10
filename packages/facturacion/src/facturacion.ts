@@ -14,12 +14,13 @@ import {
   CondicionIva,
   Moneda,
   isTipoC,
+  TRIBUTOS_TRANSPARENCIA_FISCAL,
   WSFE_CAEA_NUMERO_NO_CORRESPONDE,
   WSFE_NUMERO_NO_CORRESPONDE,
 } from './constants.js';
 import { ArcaWSFEError } from './errors.js';
 import type { OperacionEmision } from './errors.js';
-import { fail, validateFacturarOpts, validateItems } from './validation.js';
+import { checkIdentificacionConsumidorFinal, fail, validateFacturarOpts, validateItems } from './validation.js';
 import type {
   LineItem,
   FacturarOpts,
@@ -27,6 +28,7 @@ import type {
   FacturaResult,
   InvoiceDetail,
   AlicuotaIva,
+  TransparenciaFiscal,
   FECAESolicitarResult,
   CaeaRegInfResult,
   FECompConsultarResult,
@@ -126,14 +128,23 @@ function itemAmountCents(item: LineItem): { neto: number; total: number } {
  * Todo se calcula en centavos enteros: la suma de BaseImp + Importe de todas
  * las alícuotas + exento + no gravado + tributos es exactamente ImpTotal.
  *
+ * Salvo en tipo C, `importes.transparenciaFiscal` trae los importes de la RG
+ * 5614 (ver `transparenciaFiscal`); para eso los tributos necesitan su `id`.
+ *
  * @param items - Line items
- * @param opts - Opciones: tributos, si es tipo C, y descuento global
+ * @param opts - Opciones: tributos, si es tipo C, descuento global y los
+ *   tributos que cuentan como "Otros Impuestos Nacionales Indirectos"
  * @returns Importes calculados e array de alícuotas IVA
  * @throws ArcaValidationError si un item es inválido o el descuento supera el total
  */
 export function calcularTotales(
   items: LineItem[],
-  opts?: { tributos?: { importe: number }[]; tipoC?: boolean; descuentoGlobal?: number },
+  opts?: {
+    tributos?: { id?: number; importe: number }[];
+    tipoC?: boolean;
+    descuentoGlobal?: number;
+    tributosTransparencia?: readonly number[];
+  },
 ): { importes: Importes; iva: AlicuotaIva[] } {
   validateItems(items, opts?.descuentoGlobal);
   const tipoC = opts?.tipoC ?? false;
@@ -216,9 +227,13 @@ export function calcularTotales(
     }
   });
 
+  const idsTransparencia = new Set(opts?.tributosTransparencia ?? TRIBUTOS_TRANSPARENCIA_FISCAL);
   let impTrib = 0;
+  let otrosIndirectos = 0;
   for (const t of opts?.tributos ?? []) {
-    impTrib += toCents(t.importe);
+    const cents = toCents(t.importe);
+    impTrib += cents;
+    if (t.id !== undefined && idsTransparencia.has(t.id)) otrosIndirectos += cents;
   }
 
   const impTotal = impNeto + impIVA + impOpEx + impTotConc + impTrib;
@@ -232,8 +247,44 @@ export function calcularTotales(
     tributos: fromCents(impTrib),
   };
   if (descuentoCents > 0) importes.descuento = fromCents(descuentoCents);
+  if (!tipoC) {
+    importes.transparenciaFiscal = {
+      ivaContenido: fromCents(impIVA),
+      otrosImpuestosNacionalesIndirectos: fromCents(otrosIndirectos),
+    };
+  }
 
   return { importes, iva: ivaArray };
+}
+
+/**
+ * Importes del "Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)"
+ * que la RG 5614/2024 pide mostrar en el comprobante impreso a consumidores
+ * finales, exentos y monotributistas (en la práctica, clase B):
+ *
+ * - "IVA Contenido": la suma del IVA de `iva`.
+ * - "Otros Impuestos Nacionales Indirectos": la suma de los `tributos` cuyo
+ *   `id` está en `opts.tributos` (default `TRIBUTOS_TRANSPARENCIA_FISCAL`:
+ *   impuestos nacionales e internos). Un tributo sin `id` no se cuenta.
+ *
+ * Sirve con los datos de un comprobante armado o consultado (`request`,
+ * `resultGet`). No aplica a la clase C: el monotributista no discrimina IVA.
+ */
+export function transparenciaFiscal(
+  comprobante: {
+    iva?: readonly (Pick<AlicuotaIva, 'importe'> & Partial<AlicuotaIva>)[];
+    tributos?: readonly (Pick<Tributo, 'importe'> & Partial<Tributo>)[];
+  },
+  opts?: { tributos?: readonly number[] },
+): TransparenciaFiscal {
+  const ids = new Set(opts?.tributos ?? TRIBUTOS_TRANSPARENCIA_FISCAL);
+  let ivaCents = 0;
+  for (const a of comprobante.iva ?? []) ivaCents += toCents(Number(a.importe));
+  let otrosCents = 0;
+  for (const t of comprobante.tributos ?? []) {
+    if (t.id !== undefined && ids.has(Number(t.id))) otrosCents += toCents(Number(t.importe));
+  }
+  return { ivaContenido: fromCents(ivaCents), otrosImpuestosNacionalesIndirectos: fromCents(otrosCents) };
 }
 
 /** Despeja la base de un precio final: total / (1 + alícuota), redondeada al centavo (mitad al par). */
@@ -289,12 +340,40 @@ function prorratear(monto: number, pesos: number[], bases: number[]): number[] {
 }
 
 /** Importes y alícuotas de IVA de un `FacturarOpts` (valida items y descuento). */
-export function totalesDe(opts: FacturarOpts): { importes: Importes; iva: AlicuotaIva[] } {
+export function totalesDe(
+  opts: FacturarOpts,
+  tributosTransparencia?: readonly number[],
+): { importes: Importes; iva: AlicuotaIva[] } {
   return calcularTotales(opts.items, {
     tributos: opts.tributos,
     tipoC: isTipoC(opts.cbteTipo),
     descuentoGlobal: opts.descuentoGlobal,
+    tributosTransparencia,
   });
+}
+
+/**
+ * Valida `opts`, calcula los importes y aplica el tope de identificación del
+ * consumidor final. Paso común de `armarComprobante` y `Arca`. Uso interno.
+ */
+export function validarYTotalizar(
+  opts: FacturarOpts,
+  ctx?: OpcionesComprobante & { cuitEmisor?: number },
+): { importes: Importes; iva: AlicuotaIva[] } {
+  validateFacturarOpts(opts, { cuitEmisor: ctx?.cuitEmisor, ahora: ctx?.ahora });
+  const totales = totalesDe(opts, ctx?.tributosTransparenciaFiscal);
+  checkIdentificacionConsumidorFinal(opts, totales.importes.total, ctx?.montoIdentificacionConsumidorFinal);
+  return totales;
+}
+
+/** Opciones de `armarComprobante` que en `Arca` vienen de la config. */
+export interface OpcionesComprobante {
+  /** Hora actual (reloj de ARCA). Default: ahora. */
+  ahora?: Date;
+  /** Ver `ArcaConfig.montoIdentificacionConsumidorFinal`. */
+  montoIdentificacionConsumidorFinal?: number;
+  /** Ver `ArcaConfig.tributosTransparenciaFiscal`. */
+  tributosTransparenciaFiscal?: readonly number[];
 }
 
 /**
@@ -414,9 +493,12 @@ export function buildInvoiceDetail(
  * });
  * ```
  */
-export function armarComprobante(opts: FacturarOpts & { cbteNro: number }, ctx?: { ahora?: Date }): ComprobanteArmado {
-  validateFacturarOpts(opts, { ahora: ctx?.ahora });
-  const { detail, importes } = buildInvoiceDetail(opts, opts.cbteNro, ctx?.ahora);
+export function armarComprobante(
+  opts: FacturarOpts & { cbteNro: number },
+  ctx?: OpcionesComprobante,
+): ComprobanteArmado {
+  const totales = validarYTotalizar(opts, ctx);
+  const { detail, importes } = buildInvoiceDetail(opts, opts.cbteNro, ctx?.ahora, totales);
   return {
     request: detail,
     importes,
@@ -546,7 +628,10 @@ export function parseFacturaResult(
  *   comprobante como rechazado (`Resultado` "R").
  * @throws ArcaResponseError si trae otro `Resultado` o no tiene código de autorización.
  */
-export function facturaResultDesdeConsulta(consulta: FECompConsultarResult): FacturaResult {
+export function facturaResultDesdeConsulta(
+  consulta: FECompConsultarResult,
+  opts?: Pick<OpcionesComprobante, 'tributosTransparenciaFiscal'>,
+): FacturaResult {
   const r = consulta.resultGet;
   const cbte = { cbteTipo: Number(r.cbteTipo), ptoVta: Number(r.ptoVta), cbteNro: Number(r.cbteDesde) };
   if (r.resultado === 'R') throw rechazoWsfe('FECompConsultar', cbte, r.observaciones);
@@ -559,18 +644,22 @@ export function facturaResultDesdeConsulta(consulta: FECompConsultarResult): Fac
       `FECompConsultar: el comprobante ${cbte.cbteTipo}-${cbte.ptoVta}-${cbte.cbteNro} no tiene CodAutorizacion`,
     );
   }
+  const importes: Importes = {
+    total: Number(r.impTotal),
+    neto: Number(r.impNeto),
+    iva: Number(r.impIva),
+    exento: Number(r.impOpEx),
+    noGravado: Number(r.impTotConc),
+    tributos: Number(r.impTrib),
+  };
+  if (!isTipoC(cbte.cbteTipo)) {
+    importes.transparenciaFiscal = transparenciaFiscal(r, { tributos: opts?.tributosTransparenciaFiscal });
+  }
   return {
     cae,
     caeVencimiento: optString(r.fchVto),
     ...cbte,
-    importes: {
-      total: Number(r.impTotal),
-      neto: Number(r.impNeto),
-      iva: Number(r.impIva),
-      exento: Number(r.impOpEx),
-      noGravado: Number(r.impTotConc),
-      tributos: Number(r.impTrib),
-    },
+    importes,
     observaciones: mensajes(r.observaciones),
     eventos: eventosWsfe(consulta),
     fecha: optString(r.cbteFch),

@@ -65,7 +65,9 @@ export interface ArcaConfig extends ArcaSdkConfig {
         wsfe?: string;
         wsfex?: string;
     };
+    montoIdentificacionConsumidorFinal?: number;
     paramCacheTTLMs?: number;
+    tributosTransparenciaFiscal?: readonly number[];
 }
 
 // @public
@@ -210,9 +212,7 @@ export class ArcaWSFEError extends ArcaServiceError {
 // @public
 export function armarComprobante(opts: FacturarOpts & {
     cbteNro: number;
-}, ctx?: {
-    ahora?: Date;
-}): ComprobanteArmado;
+}, ctx?: OpcionesComprobante): ComprobanteArmado;
 
 // @public (undocumented)
 export interface CaeaRegInfRequest {
@@ -278,10 +278,12 @@ export interface CaeaSolicitarResult {
 // @public
 export function calcularTotales(items: LineItem[], opts?: {
     tributos?: {
+        id?: number;
         importe: number;
     }[];
     tipoC?: boolean;
     descuentoGlobal?: number;
+    tributosTransparencia?: readonly number[];
 }): {
     importes: Importes;
     iva: AlicuotaIva[];
@@ -373,6 +375,9 @@ export enum CbteTipo {
     // (undocumented)
     RECIBO_M = 54
 }
+
+// @public
+export function checkIdentificacionConsumidorFinal(opts: Pick<FacturarOpts, 'docTipo' | 'moneda' | 'cotizacion'>, total: number, tope?: number): void;
 
 // @public (undocumented)
 export type ClaseComprobante = 'factura' | 'nota_credito' | 'nota_debito';
@@ -520,7 +525,7 @@ export interface FacturaResult {
 }
 
 // @public
-export function facturaResultDesdeConsulta(consulta: FECompConsultarResult): FacturaResult;
+export function facturaResultDesdeConsulta(consulta: FECompConsultarResult, opts?: Pick<OpcionesComprobante, 'tributosTransparenciaFiscal'>): FacturaResult;
 
 // @public (undocumented)
 export interface FacturarExpoOpts {
@@ -712,6 +717,7 @@ export interface Importes {
     noGravado: number;
     // (undocumented)
     total: number;
+    transparenciaFiscal?: TransparenciaFiscal;
     // (undocumented)
     tributos: number;
 }
@@ -880,6 +886,9 @@ export interface MonedaItem {
 }
 
 // @public
+export const MONTO_IDENTIFICACION_CONSUMIDOR_FINAL = 10000000;
+
+// @public
 export const NOTA_CREDITO_MAP: Record<number, number>;
 
 // @public
@@ -899,6 +908,13 @@ export interface NotaDebitoOpts extends Omit<FacturarOpts, 'cbteTipo'> {
 export interface Opcional {
     id: string;
     valor: string;
+}
+
+// @public
+export interface OpcionesComprobante {
+    ahora?: Date;
+    montoIdentificacionConsumidorFinal?: number;
+    tributosTransparenciaFiscal?: readonly number[];
 }
 
 // @public
@@ -991,6 +1007,20 @@ export enum TipoExpo {
     SERVICIOS = 2
 }
 
+// @public
+export interface TransparenciaFiscal {
+    ivaContenido: number;
+    otrosImpuestosNacionalesIndirectos: number;
+}
+
+// @public
+export function transparenciaFiscal(comprobante: {
+    iva?: readonly (Pick<AlicuotaIva, 'importe'> & Partial<AlicuotaIva>)[];
+    tributos?: readonly (Pick<Tributo, 'importe'> & Partial<Tributo>)[];
+}, opts?: {
+    tributos?: readonly number[];
+}): TransparenciaFiscal;
+
 // @public (undocumented)
 export interface Tributo {
     alic: number;
@@ -999,6 +1029,9 @@ export interface Tributo {
     id: number;
     importe: number;
 }
+
+// @public
+export const TRIBUTOS_TRANSPARENCIA_FISCAL: readonly number[];
 
 // @public (undocumented)
 export enum TributoTipo {

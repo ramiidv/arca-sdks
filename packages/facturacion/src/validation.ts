@@ -5,6 +5,7 @@ import {
   Concepto,
   DocTipo,
   IVA_RATES,
+  MONTO_IDENTIFICACION_CONSUMIDOR_FINAL,
   Moneda,
   TipoExpo,
   isFacturaFCE,
@@ -25,6 +26,42 @@ import type { FacturarOpts, FacturarExpoOpts, InvoiceRequest, LineItem, ExpoLine
 /** Lanza un ArcaValidationError con el formato común del SDK. */
 export function fail(field: string, msg: string, value?: unknown): never {
   throw new ArcaValidationError(`Validación: ${msg}`, [{ field, message: msg, value }], field);
+}
+
+/**
+ * Un comprobante a consumidor final sin identificar (`docTipo` 99) no puede
+ * tener un total en pesos igual o mayor a `tope` (RG 1415, texto según la RG
+ * 5700/2025). ARCA lo rechaza con el error 10015 desde $10.000.000 inclusive.
+ * En moneda extranjera el total se convierte con `cotizacion`; si no viene
+ * (`canMisMonExt` "S" sin cotización), no se controla.
+ *
+ * @throws ArcaValidationError si hay que identificar al receptor o `tope` no es un número > 0.
+ */
+export function checkIdentificacionConsumidorFinal(
+  opts: Pick<FacturarOpts, 'docTipo' | 'moneda' | 'cotizacion'>,
+  total: number,
+  tope: number = MONTO_IDENTIFICACION_CONSUMIDOR_FINAL,
+): void {
+  checkTope(tope);
+  if ((opts.docTipo ?? DocTipo.CONSUMIDOR_FINAL) !== DocTipo.CONSUMIDOR_FINAL) return;
+  const cotizacion = opts.cotizacion ?? ((opts.moneda ?? Moneda.PESOS) === Moneda.PESOS ? 1 : undefined);
+  if (cotizacion === undefined) return;
+  const totalPesos = roundHalfEven(total * cotizacion, 2);
+  if (totalPesos >= tope) {
+    fail(
+      'docTipo',
+      `el total en pesos (${totalPesos}) alcanza el tope de ${tope} desde el que hay que identificar ` +
+        'al consumidor final con docTipo y docNro (RG 1415, texto según la RG 5700/2025; validación 10015)',
+      DocTipo.CONSUMIDOR_FINAL,
+    );
+  }
+}
+
+/** El tope de identificación tiene que ser un número > 0 (`Infinity` desactiva el control). */
+export function checkTope(tope: unknown): asserts tope is number {
+  if (typeof tope !== 'number' || !(tope > 0)) {
+    fail('montoIdentificacionConsumidorFinal', 'montoIdentificacionConsumidorFinal debe ser un número > 0', tope);
+  }
 }
 
 function isAmount(n: unknown): n is number {

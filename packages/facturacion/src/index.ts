@@ -7,9 +7,12 @@ export {
   intentoDesdeComprobante,
   coincideConIntento,
   facturaResultDesdeConsulta,
+  transparenciaFiscal,
   requiereRecuperacion,
   formatFechaHora,
 } from './facturacion.js';
+export type { OpcionesComprobante } from './facturacion.js';
+export { checkIdentificacionConsumidorFinal } from './validation.js';
 export { generarUrlQR, urlQRDesdeFactura } from './qr.js';
 export type { DatosQR } from './qr.js';
 export { resolverCbteTipo } from './cbte-tipo.js';
@@ -78,6 +81,7 @@ export type {
   ComprobanteRef,
   FacturaResult,
   Importes,
+  TransparenciaFiscal,
   IntentoComprobante,
   ResultadoRecuperacion,
   ComprobanteArmado,
@@ -129,6 +133,8 @@ export {
   IVA_RATES,
   Moneda,
   TributoTipo,
+  TRIBUTOS_TRANSPARENCIA_FISCAL,
+  MONTO_IDENTIFICACION_CONSUMIDOR_FINAL,
   NOTA_CREDITO_MAP,
   NOTA_DEBITO_MAP,
   CBTES_ASOCIABLES,

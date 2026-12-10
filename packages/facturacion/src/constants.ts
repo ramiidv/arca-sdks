@@ -516,3 +516,21 @@ export enum TributoTipo {
   PERCEP_IVA_NO_CATEGORIZADO = 13,
   OTRO = 99,
 }
+
+/**
+ * Tributos que `transparenciaFiscal` suma como "Otros Impuestos Nacionales
+ * Indirectos" (RG 5614/2024): impuestos nacionales (1) e impuestos internos (4).
+ * La norma habla de los impuestos nacionales indirectos que "inciden en los
+ * precios"; si en tu caso corresponden otros tributos, pasá tu propia lista.
+ */
+export const TRIBUTOS_TRANSPARENCIA_FISCAL: readonly number[] = [
+  TributoTipo.IMPUESTOS_NACIONALES,
+  TributoTipo.IMPUESTOS_INTERNOS,
+];
+
+/**
+ * Importe (en pesos) desde el que un comprobante a consumidor final tiene que
+ * identificar al receptor (RG 1415, texto según la RG 5700/2025): con
+ * `docTipo` 99 el SDK rechaza localmente un total igual o mayor.
+ */
+export const MONTO_IDENTIFICACION_CONSUMIDOR_FINAL = 10_000_000;

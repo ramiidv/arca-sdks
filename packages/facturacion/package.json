@@ -20,7 +20,8 @@
     "README.md",
     "LICENSE",
     "CHANGELOG.md",
-    "llms.txt"
+    "llms.txt",
+    "docs"
   ],
   "scripts": {
     "build": "node ../../scripts/clean-dist.mjs && tsc -p tsconfig.build.json",
