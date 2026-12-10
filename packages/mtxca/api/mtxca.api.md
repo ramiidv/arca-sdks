@@ -20,6 +20,7 @@ import { CallOptions } from '@ramiidv/arca-common';
 import { FileTicketStorage } from '@ramiidv/arca-common';
 import { LegacyTlsMode } from '@ramiidv/arca-common';
 import { MemoryTicketStorage } from '@ramiidv/arca-common';
+import { MONTO_IDENTIFICACION_CONSUMIDOR_FINAL } from '@ramiidv/arca-common';
 import { QR_URL } from '@ramiidv/arca-common';
 import { QROptions } from '@ramiidv/arca-common';
 import { ServerStatus } from '@ramiidv/arca-common';
@@ -29,6 +30,8 @@ import { ServiceErrorDetail } from '@ramiidv/arca-common';
 import { ServiceTransport } from '@ramiidv/arca-common';
 import { SoapServiceClient } from '@ramiidv/arca-common';
 import { TicketStorage } from '@ramiidv/arca-common';
+import { TransparenciaFiscal } from '@ramiidv/arca-common';
+import { TRIBUTOS_TRANSPARENCIA_FISCAL } from '@ramiidv/arca-common';
 import { ValidationErrorDetail } from '@ramiidv/arca-common';
 import { WsaaClient } from '@ramiidv/arca-common';
 import { WsaaClientConfig } from '@ramiidv/arca-common';
@@ -256,8 +259,7 @@ export enum Moneda {
     PESOS = "PES"
 }
 
-// @public
-export const MONTO_IDENTIFICACION_CONSUMIDOR_FINAL = 10000000;
+export { MONTO_IDENTIFICACION_CONSUMIDOR_FINAL }
 
 // @public
 export const MTXCA_NAMESPACE = "http://impl.service.wsmtxca.afip.gov.ar/service/";
@@ -701,22 +703,17 @@ export { ServiceTransport }
 
 export { TicketStorage }
 
-// @public
-export interface TransparenciaFiscal {
-    ivaContenido: number;
-    otrosImpuestosNacionalesIndirectos: number;
-}
+export { TransparenciaFiscal }
 
 // @public
 export function transparenciaFiscal(comprobante: {
     subtotalesIVA?: readonly (Pick<MtxcaSubtotalIVA, 'importe'> & Partial<MtxcaSubtotalIVA>)[];
     otrosTributos?: readonly (Pick<MtxcaOtroTributo, 'codigo' | 'importe'> & Partial<MtxcaOtroTributo>)[];
 }, opts?: {
-    tributos?: readonly number[];
+    tributosTransparenciaFiscal?: readonly number[];
 }): TransparenciaFiscal;
 
-// @public
-export const TRIBUTOS_TRANSPARENCIA_FISCAL: readonly number[];
+export { TRIBUTOS_TRANSPARENCIA_FISCAL }
 
 // @public
 export enum UnidadMedidaEspecial {

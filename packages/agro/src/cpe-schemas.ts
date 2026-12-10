@@ -1,7 +1,8 @@
 /**
  * Schemas de WSCPE, transcriptos del XSD embebido en el WSDL oficial
  * (https://cpea-ws.afip.gob.ar/wscpe/services/soap?wsdl). El orden de las
- * claves es el orden de la `xsd:sequence`.
+ * claves es el orden de la `xsd:sequence`. El máximo de `tarifa` es el del
+ * tipo `Tarifa` del manual v2.2.2 (9999999.99), el mismo que publica ese WSDL.
  *
  * @internal
  */

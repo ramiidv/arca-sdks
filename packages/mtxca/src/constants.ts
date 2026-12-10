@@ -122,16 +122,7 @@ export enum Moneda {
 // Normativa del comprobante
 // ---------------------------------------------------------------------------
 
-/**
- * Códigos de tributo que `transparenciaFiscal` suma como "Otros Impuestos
- * Nacionales Indirectos" (RG 5614/2024): 1 (impuestos nacionales) y 4
- * (impuestos internos). Si en tu caso corresponden otros, pasá tu propia lista.
- */
-export const TRIBUTOS_TRANSPARENCIA_FISCAL: readonly number[] = [1, 4];
-
-/**
- * Importe (en pesos) desde el que un comprobante a consumidor final tiene que
- * identificar al receptor (RG 1415, texto según la RG 5700/2025). Sin
- * `codigoTipoDocumento` (o con 99), el SDK rechaza localmente un total igual o mayor.
- */
-export const MONTO_IDENTIFICACION_CONSUMIDOR_FINAL = 10_000_000;
+// `TRIBUTOS_TRANSPARENCIA_FISCAL` (códigos 1 y 4, RG 5614/2024) y
+// `MONTO_IDENTIFICACION_CONSUMIDOR_FINAL` ($10.000.000, RG 1415 texto según la
+// RG 5700/2025) son los de `@ramiidv/arca-common`, compartidos con facturación.
+export { MONTO_IDENTIFICACION_CONSUMIDOR_FINAL, TRIBUTOS_TRANSPARENCIA_FISCAL } from '@ramiidv/arca-common';

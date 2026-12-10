@@ -152,7 +152,7 @@ export interface AutorizarCPEAutomotorParams {
     kmRecorrer: number;
     codigoTurno?: string;
     cuitChofer: CuitInput;
-    /** Tarifa (hasta 99999.99, se redondea a 2 decimales). */
+    /** Tarifa (hasta 9999999.99, se redondea a 2 decimales). */
     tarifa?: number;
     cuitPagadorFlete: CuitInput;
     cuitIntermediarioFlete?: CuitInput;

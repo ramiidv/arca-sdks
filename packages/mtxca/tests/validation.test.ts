@@ -3,7 +3,7 @@ import { ArcaValidationError } from '@ramiidv/arca-common';
 import { validateComprobanteCAE, validateComprobanteCAEA } from '../src/validation.js';
 import { roundDecimal, roundImporte } from '../src/format.js';
 import type { MtxcaComprobanteBase, MtxcaItem } from '../src/types.js';
-import { facturaA } from './helpers.js';
+import { facturaA, facturaB } from './helpers.js';
 
 function fields(fn: () => void): string[] {
   try {
@@ -16,49 +16,6 @@ function fields(fn: () => void): string[] {
 }
 
 const mtx = { unidadesMtx: 1, codigoMtx: '0123456789913' };
-
-/** Factura B del manual: un ítem 21% con precio con IVA y uno exento. */
-function facturaB(): MtxcaComprobanteBase {
-  return {
-    codigoTipoComprobante: 6,
-    numeroPuntoVenta: 4000,
-    codigoTipoDocumento: 96,
-    numeroDocumento: 24999999,
-    condicionIVAReceptor: 5,
-    importeGravado: 100,
-    importeNoGravado: 0,
-    importeExento: 100,
-    importeSubtotal: 200,
-    importeOtrosTributos: 0.01,
-    importeTotal: 221.01,
-    codigoMoneda: 'PES',
-    cotizacionMoneda: 1,
-    codigoConcepto: 1,
-    otrosTributos: [{ codigo: 99, descripcion: 'Otro', baseImponible: 100, importe: 0.01 }],
-    items: [
-      {
-        ...mtx,
-        descripcion: 'Producto 1',
-        cantidad: 1,
-        codigoUnidadMedida: 1,
-        precioUnitario: 121,
-        importeBonificacion: 0,
-        codigoCondicionIVA: 5,
-        importeItem: 121,
-      },
-      {
-        ...mtx,
-        descripcion: 'Producto 2',
-        cantidad: 1,
-        codigoUnidadMedida: 7,
-        precioUnitario: 100,
-        codigoCondicionIVA: 2,
-        importeItem: 100,
-      },
-    ],
-    subtotalesIVA: [{ codigo: 5, importe: 21 }],
-  };
-}
 
 describe('redondeo', () => {
   it('importes a 2 decimales, mitad al par (Round Half Even), sin errores binarios', () => {
@@ -937,5 +894,61 @@ describe('identificación del consumidor final (RG 5700/2025)', () => {
     expect(fields(() => validateComprobanteCAE(dolares, { montoIdentificacionConsumidorFinal: 221_010 }))).toContain(
       'codigoTipoDocumento',
     );
+  });
+
+  it('con el tope por defecto: $10.000.000 se rechaza y $9.999.999,99 no', () => {
+    const conTotal = (importeTotal: number) => fields(() => validateComprobanteCAE({ ...sinDoc(), importeTotal }));
+    expect(conTotal(10_000_000)).toContain('codigoTipoDocumento');
+    expect(conTotal(9_999_999.99)).not.toContain('codigoTipoDocumento');
+  });
+
+  it('compara el total en pesos exacto, sin redondear el producto con la cotización', () => {
+    // 9999.99 × 1000.000999 = 9_999_999.98999…: redondeado da 9_999_999.99, no alcanza.
+    const casi = { ...sinDoc(), codigoMoneda: 'DOL', importeTotal: 9999.99, cotizacionMoneda: 1000.000999 };
+    expect(fields(() => validateComprobanteCAE(casi))).not.toContain('codigoTipoDocumento');
+    const justo = { ...casi, importeTotal: 10_000, cotizacionMoneda: 1000 };
+    expect(fields(() => validateComprobanteCAE(justo))).toContain('codigoTipoDocumento');
+  });
+
+  it('en pesos usa cotización 1 aunque venga otra', () => {
+    const errores = (() => {
+      try {
+        validateComprobanteCAE({ ...sinDoc(), cotizacionMoneda: 2 }, { montoIdentificacionConsumidorFinal: 300 });
+      } catch (e) {
+        return (e as ArcaValidationError).details;
+      }
+      return [];
+    })();
+    expect(errores.find((d) => d.field === 'codigoTipoDocumento')).toBeUndefined();
+  });
+
+  it('el error lleva value 99 también cuando no hay documento', () => {
+    try {
+      validateComprobanteCAE(sinDoc(), { montoIdentificacionConsumidorFinal: 1 });
+      expect.unreachable();
+    } catch (e) {
+      expect((e as ArcaValidationError).details).toEqual([
+        expect.objectContaining({ field: 'codigoTipoDocumento', value: 99 }),
+      ]);
+    }
+  });
+
+  it('clase A sin documento: solo el error de receptor (128), no el del tope', () => {
+    const { codigoTipoDocumento: _t, numeroDocumento: _n, ...sinReceptor } = facturaA();
+    const detalles = (() => {
+      try {
+        validateComprobanteCAE(sinReceptor, { montoIdentificacionConsumidorFinal: 1 });
+      } catch (e) {
+        return (e as ArcaValidationError).details.filter((d) => d.field === 'codigoTipoDocumento');
+      }
+      return [];
+    })();
+    expect(detalles).toEqual([expect.objectContaining({ message: expect.stringMatching(/\(128\)$/) })]);
+  });
+
+  it('las reglas de CAEA no lo controlan: el comprobante ya fue emitido', () => {
+    expect(
+      fields(() => validateComprobanteCAEA(caea(sinDoc()), { montoIdentificacionConsumidorFinal: 1 })),
+    ).not.toContain('codigoTipoDocumento');
   });
 });

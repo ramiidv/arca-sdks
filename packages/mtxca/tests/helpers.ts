@@ -5,7 +5,7 @@ import type { MockReply, RecordedRequest } from '@ramiidv/arca-common/testing';
 import type { ServiceTransport } from '@ramiidv/arca-common';
 import { MtxcaClient } from '../src/mtxca-client.js';
 import type { MtxcaClientConfig } from '../src/mtxca-client.js';
-import type { MtxcaAuth, MtxcaComprobanteCAE } from '../src/types.js';
+import type { MtxcaAuth, MtxcaComprobanteBase, MtxcaComprobanteCAE } from '../src/types.js';
 
 export { childOrder } from '@ramiidv/arca-common/testing';
 
@@ -102,5 +102,50 @@ export function facturaA(overrides: Partial<MtxcaComprobanteCAE> = {}): MtxcaCom
     ],
     subtotalesIVA: [{ codigo: 5, importe: 21 }],
     ...overrides,
+  };
+}
+
+/** Factura B del manual: un ítem 21% con precio con IVA y uno exento. */
+export function facturaB(): MtxcaComprobanteBase {
+  return {
+    codigoTipoComprobante: 6,
+    numeroPuntoVenta: 4000,
+    codigoTipoDocumento: 96,
+    numeroDocumento: 24999999,
+    condicionIVAReceptor: 5,
+    importeGravado: 100,
+    importeNoGravado: 0,
+    importeExento: 100,
+    importeSubtotal: 200,
+    importeOtrosTributos: 0.01,
+    importeTotal: 221.01,
+    codigoMoneda: 'PES',
+    cotizacionMoneda: 1,
+    codigoConcepto: 1,
+    otrosTributos: [{ codigo: 99, descripcion: 'Otro', baseImponible: 100, importe: 0.01 }],
+    items: [
+      {
+        unidadesMtx: 1,
+        codigoMtx: '0123456789913',
+        descripcion: 'Producto 1',
+        cantidad: 1,
+        codigoUnidadMedida: 1,
+        precioUnitario: 121,
+        importeBonificacion: 0,
+        codigoCondicionIVA: 5,
+        importeItem: 121,
+      },
+      {
+        unidadesMtx: 1,
+        codigoMtx: '0123456789913',
+        descripcion: 'Producto 2',
+        cantidad: 1,
+        codigoUnidadMedida: 7,
+        precioUnitario: 100,
+        codigoCondicionIVA: 2,
+        importeItem: 100,
+      },
+    ],
+    subtotalesIVA: [{ codigo: 5, importe: 21 }],
   };
 }
