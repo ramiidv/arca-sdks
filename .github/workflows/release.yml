@@ -13,7 +13,8 @@ permissions: {}
 # que publica tenga id-token (trusted publishing):
 #   select-mode -> "version": abre/actualiza el PR "chore: version packages".
 #               -> "publish": hay versiones sin publicar -> pack (build sin
-#                  privilegios) -> publish (aprobación manual del environment).
+#                  privilegios) -> publish (aprobación manual del environment)
+#                  -> avisar (opcional: repository_dispatch a otros repos).
 #               -> "none": no hace nada.
 #
 # Node 24.22 trae npm 11.19.1; trusted publishing requiere npm >= 11.5.1, así que
@@ -124,3 +125,43 @@ jobs:
       - uses: changesets/action/publish@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
           pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}
+
+  # Avisa a otros repos que hay versiones nuevas en npm, con un repository_dispatch
+  # "sdks-publicados" (por ejemplo, para que un sitio que muestra las versiones abra
+  # su PR de actualización). Opcional: corre solo si está configurada la variable
+  # RELEASE_DISPATCH_REPOS (repos "dueño/nombre" separados por espacios) y usa el
+  # secreto RELEASE_DISPATCH_TOKEN (token fine-grained con "Contents: read and
+  # write" en esos repos). Un aviso que falla no pone el release en rojo: los
+  # paquetes ya están publicados.
+  avisar:
+    needs: publish
+    if: vars.RELEASE_DISPATCH_REPOS != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: repository_dispatch "sdks-publicados"
+        env:
+          REPOS: ${{ vars.RELEASE_DISPATCH_REPOS }}
+          TOKEN: ${{ secrets.RELEASE_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::warning::Falta el secreto RELEASE_DISPATCH_TOKEN: no se avisó a $REPOS."
+            exit 0
+          fi
+          for repo in $REPOS; do
+            if ! printf '%s' "$repo" | grep -Eq '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'; then
+              echo "::warning::RELEASE_DISPATCH_REPOS tiene un valor inválido: $repo"
+              continue
+            fi
+            if curl -fsS -X POST \
+              -H "Authorization: Bearer $TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "https://api.github.com/repos/$repo/dispatches" \
+              -d '{"event_type":"sdks-publicados"}'; then
+              echo "Aviso enviado a $repo."
+            else
+              echo "::warning::No se pudo avisar a $repo."
+            fi
+          done
