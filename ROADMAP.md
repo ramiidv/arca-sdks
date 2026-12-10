@@ -84,9 +84,7 @@ un paquete:
   `IvaTipo`, `IVA_RATES` (hoy con escalas distintas: 21 en facturacion y 0.21
   en mtxca), las listas de tipos FCE, `CUIT_NO_CATEGORIZADO`, las opciones de
   transferencia `SCA`/`ADC` y la fórmula del margen con el que ARCA compara
-  importes (`coincide` en facturacion, `dentroDelMargen` en mtxca). También
-  `transparenciaFiscal`, `TRIBUTOS_TRANSPARENCIA_FISCAL` y el control del tope
-  de identificación del consumidor final, que hoy están en los dos paquetes.
+  importes (`coincide` en facturacion, `dentroDelMargen` en mtxca).
 - agro: una clase base interna para los clientes de WSCPE y WSLPG (hoy repiten
   `#request`, `#call`, `#lista` y `dummy`); usar `extractServiceErrors` de
   common en lugar de `internal.ts`, lo que requiere definir en common qué pasa
