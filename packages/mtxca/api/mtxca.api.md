@@ -106,6 +106,7 @@ export interface ArcaMtxcaConfig extends ArcaSdkConfig {
         wsmtxca?: string;
         wsaa?: string;
     };
+    montoIdentificacionConsumidorFinal?: number;
     onEvento?: (evento: CodigoDescripcion, method: string) => void;
 }
 
@@ -216,6 +217,7 @@ export enum Concepto {
 export interface ContextoReglas {
     // (undocumented)
     cuitEmisor?: number | string;
+    montoIdentificacionConsumidorFinal?: number;
 }
 
 // @public
@@ -253,6 +255,9 @@ export enum Moneda {
     // (undocumented)
     PESOS = "PES"
 }
+
+// @public
+export const MONTO_IDENTIFICACION_CONSUMIDOR_FINAL = 10000000;
 
 // @public
 export const MTXCA_NAMESPACE = "http://impl.service.wsmtxca.afip.gov.ar/service/";
@@ -695,6 +700,23 @@ export { ServiceErrorDetail }
 export { ServiceTransport }
 
 export { TicketStorage }
+
+// @public
+export interface TransparenciaFiscal {
+    ivaContenido: number;
+    otrosImpuestosNacionalesIndirectos: number;
+}
+
+// @public
+export function transparenciaFiscal(comprobante: {
+    subtotalesIVA?: readonly (Pick<MtxcaSubtotalIVA, 'importe'> & Partial<MtxcaSubtotalIVA>)[];
+    otrosTributos?: readonly (Pick<MtxcaOtroTributo, 'codigo' | 'importe'> & Partial<MtxcaOtroTributo>)[];
+}, opts?: {
+    tributos?: readonly number[];
+}): TransparenciaFiscal;
+
+// @public
+export const TRIBUTOS_TRANSPARENCIA_FISCAL: readonly number[];
 
 // @public
 export enum UnidadMedidaEspecial {

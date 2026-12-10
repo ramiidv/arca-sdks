@@ -885,3 +885,57 @@ describe('comportamiento de ARCA en homologación', () => {
     ).toEqual([]);
   });
 });
+
+describe('identificación del consumidor final (RG 5700/2025)', () => {
+  const sinDoc = (): MtxcaComprobanteBase => {
+    const { codigoTipoDocumento: _t, numeroDocumento: _n, ...c } = facturaB();
+    return c;
+  };
+
+  it('sin documento (o con 99) y total igual o mayor al tope → error en codigoTipoDocumento', () => {
+    expect(fields(() => validateComprobanteCAE(sinDoc(), { montoIdentificacionConsumidorFinal: 221.01 }))).toEqual([
+      'codigoTipoDocumento',
+    ]);
+    expect(
+      fields(() =>
+        validateComprobanteCAE(
+          { ...sinDoc(), codigoTipoDocumento: 99, numeroDocumento: 0 },
+          { montoIdentificacionConsumidorFinal: 221 },
+        ),
+      ),
+    ).toEqual(['codigoTipoDocumento']);
+    expect(fields(() => validateComprobanteCAE(sinDoc(), { montoIdentificacionConsumidorFinal: 221.02 }))).toEqual([]);
+    // Default: $10.000.000.
+    expect(fields(() => validateComprobanteCAE(sinDoc()))).toEqual([]);
+  });
+
+  it('con el receptor identificado, o en moneda extranjera sin cotización, no se controla', () => {
+    expect(fields(() => validateComprobanteCAE(facturaB(), { montoIdentificacionConsumidorFinal: 1 }))).toEqual([]);
+    const dolares = {
+      ...sinDoc(),
+      codigoMoneda: 'DOL',
+      cotizacionMoneda: undefined,
+      cancelaEnMismaMonedaExtranjera: 'S' as const,
+    };
+    expect(
+      fields(() => validateComprobanteCAE(dolares, { montoIdentificacionConsumidorFinal: 1 })).filter(
+        (f) => f === 'codigoTipoDocumento',
+      ),
+    ).toEqual([]);
+  });
+
+  it('un tope que no es un número > 0 es un error de validación', () => {
+    for (const tope of [0, Number.NaN, null as unknown as number]) {
+      expect(fields(() => validateComprobanteCAE(facturaB(), { montoIdentificacionConsumidorFinal: tope }))).toEqual([
+        'montoIdentificacionConsumidorFinal',
+      ]);
+    }
+  });
+
+  it('en moneda extranjera convierte con la cotización', () => {
+    const dolares = { ...sinDoc(), codigoMoneda: 'DOL', cotizacionMoneda: 1000 };
+    expect(fields(() => validateComprobanteCAE(dolares, { montoIdentificacionConsumidorFinal: 221_010 }))).toContain(
+      'codigoTipoDocumento',
+    );
+  });
+});

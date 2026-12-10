@@ -1,6 +1,6 @@
 import { ArcaValidationError, formatDate, parseArcaDate } from '@ramiidv/arca-common';
 import type { ValidationErrorDetail } from '@ramiidv/arca-common';
-import { ALICUOTAS_IVA, Moneda, UnidadMedidaEspecial } from './constants.js';
+import { ALICUOTAS_IVA, MONTO_IDENTIFICACION_CONSUMIDOR_FINAL, Moneda, UnidadMedidaEspecial } from './constants.js';
 import { roundDecimal, roundImporte } from './format.js';
 import type { FechaInput, MtxcaComprobanteBase, MtxcaItem } from './types.js';
 
@@ -186,6 +186,13 @@ type Codigos = (typeof CODIGOS)['cae' | 'caea'];
  */
 export interface ContextoReglas {
   cuitEmisor?: number | string;
+  /**
+   * Total en pesos desde el que un comprobante a consumidor final (sin
+   * `codigoTipoDocumento` o con 99) tiene que identificar al receptor.
+   * Default: `MONTO_IDENTIFICACION_CONSUMIDOR_FINAL` ($10.000.000, RG 5700/2025).
+   * `Infinity` desactiva el control.
+   */
+  montoIdentificacionConsumidorFinal?: number;
 }
 
 /**
@@ -215,6 +222,21 @@ function throwIfErrors(errors: ValidationErrorDetail[], what: string): void {
       errors[0].field,
     );
   }
+}
+
+/** Error de un `montoIdentificacionConsumidorFinal` que no es un número > 0. */
+function errorTope(tope: unknown): ValidationErrorDetail | undefined {
+  if (typeof tope === 'number' && tope > 0) return undefined;
+  return { field: 'montoIdentificacionConsumidorFinal', message: 'debe ser un número > 0', value: tope };
+}
+
+/**
+ * Valida la opción `montoIdentificacionConsumidorFinal` de la config. Uso interno.
+ * @throws ArcaValidationError si no es un número > 0.
+ */
+export function checkTope(tope: unknown): void {
+  const invalido = errorTope(tope);
+  if (invalido) throwIfErrors([invalido], 'config');
 }
 
 /**
@@ -312,6 +334,40 @@ function reglasComunes(
   reglasAsociados(c, codigos.notaAsociados, errors);
   reglasAsociadosFCE(c, codigos.asociados, ctx, errors);
   reglasDatosAdicionales(c, codigos.dato, errors);
+  reglaIdentificacionConsumidorFinal(c, ctx.montoIdentificacionConsumidorFinal, errors);
+}
+
+/** Código de documento de un consumidor final sin identificar. */
+const DOC_CONSUMIDOR_FINAL = 99;
+
+/**
+ * Consumidor final sin identificar (sin `codigoTipoDocumento`, o con 99):
+ * total en pesos menor que `tope` (RG 1415, texto según la RG 5700/2025). En
+ * moneda extranjera se convierte con `cotizacionMoneda`; sin cotización no se controla.
+ */
+function reglaIdentificacionConsumidorFinal(
+  c: MtxcaComprobanteBase,
+  tope: number = MONTO_IDENTIFICACION_CONSUMIDOR_FINAL,
+  errors: ValidationErrorDetail[],
+): void {
+  const invalido = errorTope(tope);
+  if (invalido) {
+    errors.push(invalido);
+    return;
+  }
+  if (c.codigoTipoDocumento !== undefined && c.codigoTipoDocumento !== DOC_CONSUMIDOR_FINAL) return;
+  const cotizacion = c.cotizacionMoneda ?? (c.codigoMoneda === Moneda.PESOS ? 1 : undefined);
+  if (cotizacion === undefined || typeof c.importeTotal !== 'number') return;
+  const totalPesos = roundImporte(c.importeTotal * cotizacion);
+  if (totalPesos >= tope) {
+    errors.push({
+      field: 'codigoTipoDocumento',
+      message:
+        `el total en pesos (${totalPesos}) alcanza el tope de ${tope} desde el que hay que identificar ` +
+        'al consumidor final con codigoTipoDocumento y numeroDocumento (RG 1415, texto según la RG 5700/2025)',
+      value: c.codigoTipoDocumento,
+    });
+  }
 }
 
 /** Clase A y FCE: receptor obligatorio (128 / 718) y con CUIT (129 / 733). */

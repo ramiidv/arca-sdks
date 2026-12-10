@@ -120,6 +120,7 @@ try {
 | `fetch`, `legacyTls`, `maxResponseBytes`                                                                                                  | `fetch` propio (proxy, tests), transporte TLS legacy y tamaño máximo del body de una respuesta (default 50 MB).                                                                                                                                              |
 | `onEvent`                                                                                                                                 | Callback de eventos (`auth:*`, `request:*`).                                                                                                                                                                                                                 |
 | `onEvento`                                                                                                                                | Recibe el `evento` (aviso de ARCA) de cualquier respuesta: `(evento, method) => void`.                                                                                                                                                                       |
+| `montoIdentificacionConsumidorFinal`                                                                                                      | Total en pesos desde el que un comprobante a consumidor final sin identificar se rechaza localmente (default `10000000`, RG 5700/2025). `Infinity` desactiva el control.                                                                                      |
 
 Todos los métodos aceptan un último parámetro `opts?: CallOptions` con `signal` para cancelar.
 
@@ -234,14 +235,15 @@ Los campos del request se llaman igual que en el XSD (`ComprobanteType`, `ItemTy
 | FCE: la factura asocia 88, 91, 990 o 995; la nota lleva un solo asociado FCE, con el `cuit` del emisor; en una anulación, la NC revierte 201/202/206/207 y la ND 203/208                                            | 208, 209, 210, 212, 214 | 808, 809, 810, 812, 814          |
 | Período de asociados: no en notas FCE ni en las facturas 1, 6, 51, 201 y 206 (ARCA rechaza también la Factura B, aunque el manual no la nombre)                                                                     | 159, 162                | 777, 780                         |
 | `fechaHoraGen` obligatoria en todo comprobante CAEA, también en `informarAjusteIVACAEA` (desde el 01/08/2026)                                                                                                       | —                       | 754                              |
+| Consumidor final sin identificar (sin `codigoTipoDocumento` o con 99): total en pesos menor que `montoIdentificacionConsumidorFinal` ($10.000.000). En moneda extranjera se convierte con `cotizacionMoneda`         | RG 5700/2025 (local)    | RG 5700/2025 (local)             |
 
 En CAEA, la regla de `importeIVA` 0 en las condiciones 1 a 3 solo observa (1122): `informarComprobanteCAEA` no la
 valida localmente. Los mensajes de los ítems citan la numeración de cada método (CAE 500-521, CAEA 1100-1121).
 
 Las reglas también se pueden correr sin enviar nada: `validateComprobanteCAE(comprobante, ctx?)` (las de `autorizar()`)
 y `validateComprobanteCAEA(comprobante, ctx?)` (las de `informarComprobanteCAEA()`) lanzan `ArcaValidationError` con
-todos los errores. `ctx` (`ContextoReglas`) es `{ cuitEmisor? }`: con él se validan además que el emisor no sea
-comprador (426) y el `cuit` del asociado de una nota FCE (210 / 810). `ArcaMtxca` lo pasa solo con su `cuit`.
+todos los errores. `ctx` (`ContextoReglas`) es `{ cuitEmisor?, montoIdentificacionConsumidorFinal? }`: con `cuitEmisor` se validan además que el emisor no sea
+comprador (426) y el `cuit` del asociado de una nota FCE (210 / 810); el tope tiene el mismo default que en la configuración. `ArcaMtxca` lo pasa solo con su `cuit` y su tope.
 No validan el XSD.
 
 En FCE (201-208) el ítem no exige `importeIVA` ni se valida su fórmula (514/515 aplican a 1, 2, 3, 51, 52, 53); el precio va sin IVA en FCE A y con IVA en FCE B, y los totales (110-116) se validan igual que en A y B.
@@ -265,6 +267,27 @@ subtotalesIVA: [{ codigo: 5, importe: 18.9 }],
 - `CodigoCondicionIVA`: 1 no gravado, 2 exento, 3 0%, 4 10,5%, 5 21%, 6 27%, 8 5%, 9 2,5% (y `ALICUOTAS_IVA`). El 8 y el 9 no figuran en el manual, pero `consultarCondicionesIVA` los devuelve y ARCA los autoriza.
 - `UnidadMedidaEspecial`: 95 (anulación/devolución), 97 (seña), 99 (bonificación).
 - `Moneda`: `PES`, `DOL`, `060` (euro). Lista completa: `getMonedas()`.
+- `TRIBUTOS_TRANSPARENCIA_FISCAL` (`[1, 4]`) y `MONTO_IDENTIFICACION_CONSUMIDOR_FINAL` (`10000000`).
+
+### Comprobante impreso
+
+El SDK autoriza el comprobante; el ticket o PDF lo arma tu sistema. Qué tiene que llevar, a nivel nacional y por
+provincia, está en la guía [Comprobante impreso](https://github.com/ramiidv/arca-sdks/blob/main/packages/facturacion/docs/comprobante-impreso.md) de `@ramiidv/arca-facturacion`.
+
+Para la transparencia fiscal (RG 5614/2024: "IVA Contenido" y "Otros Impuestos Nacionales Indirectos" en los comprobantes
+a consumidor final, exento o monotributista), `transparenciaFiscal(comprobante, { tributos? })` calcula los importes a
+partir de `subtotalesIVA` y `otrosTributos`. "Otros" suma los códigos de tributo 1 (impuestos nacionales) y 4
+(impuestos internos); pasá otra lista en `tributos` si en tu caso corresponden otros.
+
+```typescript
+import { transparenciaFiscal } from '@ramiidv/arca-mtxca';
+
+const { ivaContenido, otrosImpuestosNacionalesIndirectos } = transparenciaFiscal({
+  subtotalesIVA: [{ codigo: 5, importe: 21 }],
+  otrosTributos: [{ codigo: 4, baseImponible: 100, importe: 8 }],
+});
+// ivaContenido: 21, otrosImpuestosNacionalesIndirectos: 8
+```
 
 ## Manejo de errores
 

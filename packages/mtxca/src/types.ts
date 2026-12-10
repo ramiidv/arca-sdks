@@ -34,6 +34,13 @@ export interface ArcaMtxcaConfig extends ArcaSdkConfig {
    * del callback se ignoran.
    */
   onEvento?: (evento: CodigoDescripcion, method: string) => void;
+  /**
+   * Total en pesos desde el que un comprobante a consumidor final (sin
+   * `codigoTipoDocumento` o con 99) se rechaza localmente con
+   * `ArcaValidationError`. Default: `MONTO_IDENTIFICACION_CONSUMIDOR_FINAL`
+   * ($10.000.000, RG 5700/2025). `Infinity` desactiva el control.
+   */
+  montoIdentificacionConsumidorFinal?: number;
 }
 
 /** Credenciales de cada request (`AuthRequestType`). */
