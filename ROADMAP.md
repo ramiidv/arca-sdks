@@ -1,6 +1,6 @@
 # Plan de trabajo
 
-Estado al 2026-11-19 y próximos pasos. Actualizar este archivo cuando se cierre
+Estado al 2026-12-10 y próximos pasos. Actualizar este archivo cuando se cierre
 o se agregue algo.
 
 ## Estado actual
@@ -54,6 +54,26 @@ contra los manuales vigentes de cada servicio.
   los cruces entre los dos) escribe un reporte sin datos del contribuyente;
   cada corrida, propia o reportada en un issue "Reporte de homologación", se
   suma a [HOMOLOGACION.md](HOMOLOGACION.md).
+- Revisar cada seis meses (próxima: junio de 2027) la guía
+  `packages/facturacion/docs/comprobante-impreso.md`: leyendas de defensa del
+  consumidor y de Ingresos Brutos por provincia, transparencia fiscal y el tope
+  de identificación del consumidor final (`MONTO_IDENTIFICACION_CONSUMIDOR_FINAL`
+  en facturacion y mtxca). Actualizar la fecha de relevamiento.
+
+### Pendientes de la normativa de diciembre de 2026
+
+- sire: la RG 5921/2026 hace obligatorios en SIRE, desde el 01/04/2027, tres
+  regímenes de percepción de IVA (RG 2459, 3873 y 4199). El manual del
+  formulario C2005 solo describe certificados de retención. Cuando ARCA publique
+  cómo se informan las percepciones por web service, evaluar si entran en este
+  paquete.
+- sire: la forma de la respuesta de las consultas difiere entre el XSD
+  (`certificados` repetido) y el manual (`certificado`, o
+  `certificados > certificado`). El SDK acepta las tres; confirmar con una
+  respuesta real y simplificar.
+- padron: el manual de constancia v4.1 publica el WSDL en `aws.arca.gob.ar`,
+  pero el host de homologación `awshomo.arca.gob.ar` no responde. Los
+  endpoints siguen en `afip.gov.ar` hasta que los dos respondan.
 
 ### Pendientes de la auditoría del 2026-11-19
 
@@ -64,7 +84,9 @@ un paquete:
   `IvaTipo`, `IVA_RATES` (hoy con escalas distintas: 21 en facturacion y 0.21
   en mtxca), las listas de tipos FCE, `CUIT_NO_CATEGORIZADO`, las opciones de
   transferencia `SCA`/`ADC` y la fórmula del margen con el que ARCA compara
-  importes (`coincide` en facturacion, `dentroDelMargen` en mtxca).
+  importes (`coincide` en facturacion, `dentroDelMargen` en mtxca). También
+  `transparenciaFiscal`, `TRIBUTOS_TRANSPARENCIA_FISCAL` y el control del tope
+  de identificación del consumidor final, que hoy están en los dos paquetes.
 - agro: una clase base interna para los clientes de WSCPE y WSLPG (hoy repiten
   `#request`, `#call`, `#lista` y `dummy`); usar `extractServiceErrors` de
   common en lugar de `internal.ts`, lo que requiere definir en common qué pasa
