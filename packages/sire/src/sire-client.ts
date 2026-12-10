@@ -22,6 +22,7 @@ import type {
   CertificadoConsultado,
   CertificadoRequest,
   CertificadoResult,
+  ConsultaPorComprobanteRequest,
   SireHeaderInfo,
   SireServerStatus,
   WsAuth,
@@ -29,8 +30,8 @@ import type {
 
 /**
  * Configuración del cliente SOAP de bajo nivel: `endpoint` (ver `ENDPOINTS.sire`)
- * y `transport` opcional (timeout, reintentos de `dummy`, eventos, fetch, TLS
- * legacy; `emitir`/`anular` nunca se reintentan). El namespace lo fija el
+ * y `transport` opcional (timeout, reintentos de `dummy` y de las consultas,
+ * eventos, fetch, TLS legacy; `emitir`/`anular` nunca se reintentan). El namespace lo fija el
  * cliente (`SIRE_NAMESPACE`).
  */
 export type SireClientConfig = ServiceClientConfig;
@@ -173,8 +174,14 @@ export class SireClient extends SoapServiceClient {
   /**
    * Consulta un certificado por su número de 25 dígitos
    * (`consultarCertificadoPorNumero`, manual 3.4). Devuelve `null` si ARCA
-   * responde que el certificado no consta. Es una consulta: los errores de
-   * transporte se reintentan según `transport`. Ver `consulta` para los errores.
+   * responde que el certificado no consta. El número de certificado es único:
+   * si la respuesta trajera más de uno, se devuelve el primero. Es una consulta:
+   * los errores de transporte se reintentan según `transport`.
+   *
+   * @throws ArcaAuthError si el token/sign es inválido o de otro servicio.
+   * @throws ArcaServiceError si ARCA rechaza la consulta (error de negocio).
+   * @throws ArcaSoapError si hay un error de transporte o de sistema de ARCA.
+   * @throws ArcaResponseError si la respuesta no tiene la forma esperada.
    */
   async consultarPorNumero(
     auth: WsAuth,
@@ -193,12 +200,17 @@ export class SireClient extends SoapServiceClient {
   /**
    * Certificados emitidos por un comprobante en un período
    * (`consultarCertificadoPorComprobante`, manual 3.5). `[]` si no hay ninguno.
-   * `periodo` es `AAAAMM`. Ver `consulta` para los errores.
+   * `periodo` es `AAAAMM`.
+   *
+   * @throws ArcaAuthError si el token/sign es inválido o de otro servicio.
+   * @throws ArcaServiceError si ARCA rechaza la consulta (error de negocio).
+   * @throws ArcaSoapError si hay un error de transporte o de sistema de ARCA.
+   * @throws ArcaResponseError si la respuesta no tiene la forma esperada.
    */
   async consultarPorComprobante(
     auth: WsAuth,
     cuitAgente: number,
-    params: { periodo: string; tipoComprobante: number; numeroComprobante: string },
+    params: ConsultaPorComprobanteRequest,
     opts?: CallOptions,
   ): Promise<CertificadoConsultado[]> {
     return this.consulta(
@@ -220,6 +232,8 @@ export class SireClient extends SoapServiceClient {
    * Fault "No consta…" es una búsqueda sin resultados (`[]`); el resto de los
    * errores de negocio (`soapenv:Client`) se lanza como `ArcaServiceError`, los
    * de token/sign como `ArcaAuthError`, y los de sistema como `ArcaSoapError`.
+   * Una respuesta que no decodifica da `ArcaResponseError` (no incierto: una
+   * consulta no registra nada).
    */
   private async consulta(
     method: string,
@@ -235,7 +249,9 @@ export class SireClient extends SoapServiceClient {
       throw fault ?? err;
     }
     return certificadosDe(result).map((nodo) =>
-      decodeResponse<CertificadoConsultado>(nodo, CERTIFICADO_CONSULTADO, `${method}Response.certificado`),
+      decodeResponse<CertificadoConsultado>(nodo, CERTIFICADO_CONSULTADO, `${method}Response.certificado`, {
+        error: (message) => new ArcaResponseError(`SIRE ${method}: ${message}`),
+      }),
     );
   }
 

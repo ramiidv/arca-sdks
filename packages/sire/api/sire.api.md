@@ -92,11 +92,7 @@ export function buildAnulacionRequest(params: AnularCertificadoParams): Certific
 export function buildCertificadoRequest(params: EmitirCertificadoParams): CertificadoRequest;
 
 // @public
-export function buildConsultaPorComprobante(params: ConsultarCertificadosParams): {
-    periodo: string;
-    tipoComprobante: number;
-    numeroComprobante: string;
-};
+export function buildConsultaPorComprobante(params: ConsultarCertificadosParams): ConsultaPorComprobanteRequest;
 
 // @public
 export function buildConsultaPorNumero(numeroCertificado: string): string;
@@ -251,6 +247,15 @@ export enum Condicion {
 export const CONDICIONES_POR_REGIMEN: Readonly<Record<number, readonly Condicion[]>>;
 
 // @public
+export interface ConsultaPorComprobanteRequest {
+    // (undocumented)
+    numeroComprobante: string;
+    periodo: string;
+    // (undocumented)
+    tipoComprobante: number;
+}
+
+// @public
 export interface ConsultarCertificadosParams {
     numeroComprobante: string;
     periodo: number | string;
@@ -340,11 +345,7 @@ export const SIRE_VERSION = 100;
 export class SireClient extends SoapServiceClient {
     constructor(config: SireClientConfig);
     anular(auth: WsAuth, cuitAgente: number, certificadoAnulacion: CertificadoAnulacionRequest, opts?: CallOptions): Promise<CertificadoResult>;
-    consultarPorComprobante(auth: WsAuth, cuitAgente: number, params: {
-        periodo: string;
-        tipoComprobante: number;
-        numeroComprobante: string;
-    }, opts?: CallOptions): Promise<CertificadoConsultado[]>;
+    consultarPorComprobante(auth: WsAuth, cuitAgente: number, params: ConsultaPorComprobanteRequest, opts?: CallOptions): Promise<CertificadoConsultado[]>;
     consultarPorNumero(auth: WsAuth, cuitAgente: number, numeroCertificado: string, opts?: CallOptions): Promise<CertificadoConsultado | null>;
     dummy(opts?: CallOptions): Promise<SireServerStatus>;
     emitir(auth: WsAuth, cuitAgente: number, certificado: CertificadoRequest, opts?: CallOptions): Promise<CertificadoResult>;

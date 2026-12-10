@@ -225,6 +225,14 @@ export interface ConsultarCertificadosParams {
   numeroComprobante: string;
 }
 
+/** Datos de `consultarCertificadoPorComprobante` ya validados (ver `buildConsultaPorComprobante`). */
+export interface ConsultaPorComprobanteRequest {
+  /** Período `AAAAMM`. */
+  periodo: string;
+  tipoComprobante: number;
+  numeroComprobante: string;
+}
+
 /**
  * Certificado devuelto por las consultas (manual 3.4.2 y 3.5.2). Todos los
  * campos son opcionales: ARCA devuelve los que tiene cargados.

@@ -1,6 +1,6 @@
 # @ramiidv/arca-sire
 
-SDK de TypeScript para el web service **SIRE** de ARCA (ex AFIP): emisión y anulación de **certificados de retención electrónicos de IVA** (formulario C2005, RG 4523/2019).
+SDK de TypeScript para el web service **SIRE** de ARCA (ex AFIP): emisión, anulación y consulta de **certificados de retención electrónicos de IVA** (formulario C2005, RG 4523/2019).
 
 El servicio oficial tiene cinco operaciones y el SDK las cubre todas:
 
@@ -147,7 +147,7 @@ const anulacion = await sire.anularCertificado({
 
 ### `consultarCertificado(numeroCertificado, opts?): Promise<CertificadoConsultado | null>`
 
-Busca un certificado del agente por su número de 25 dígitos. Devuelve `null` si ARCA responde "No consta en nuestras bases el Certificado informado"; cualquier otro rechazo lanza `ArcaServiceError`.
+Busca un certificado del agente por su número de 25 dígitos. Devuelve `null` si ARCA responde "No consta en nuestras bases el Certificado informado"; cualquier otro rechazo lanza `ArcaServiceError`. El número de certificado es único: si la respuesta trajera más de uno, se devuelve el primero.
 
 ```typescript
 import { ArcaSire } from '@ramiidv/arca-sire';
@@ -161,6 +161,8 @@ if (cert) console.log(cert.estado, cert.importeRetencion, cert.cuitRetenido);
 ### `consultarCertificados(params, opts?): Promise<CertificadoConsultado[]>`
 
 Certificados que emitió el agente para un comprobante. `periodo` es el período fiscal `AAAAMM` (número o texto). Devuelve `[]` si no hay ninguno.
+
+Antes de consultar, el SDK valida que `tipoComprobante` esté en la tabla TIPO_COMPROBANTE y que `numeroComprobante` tenga el mismo formato que al emitir (por ejemplo `99999-99999999` en una factura). Un número mal escrito daría "no consta" y podrías creer que el certificado no se emitió.
 
 En las liquidaciones de granos (tipos 45, 46 y 63), que se emiten con `coe` y sin `numeroComprobante`, el manual no dice qué número va en esta consulta. Hasta que ARCA lo aclare, usá `consultarCertificado` con el número de certificado o el micrositio SIRE.
 
@@ -178,7 +180,7 @@ const certs = await sire.consultarCertificados({
 
 `CertificadoConsultado` tiene los campos del certificado emitido (los de `EmitirCertificadoParams`) más `numeroCertificado`, `formulario`, `version`, `cuitAgenteRetencion`, `estado` y `fechaConsulta`. Todos son opcionales, porque el manual no dice cuáles vienen siempre. Las fechas quedan como texto, tal como las devuelve ARCA; los importes, como números; los CUIT, como texto.
 
-Las consultas se reintentan ante errores de transporte, como `status()`. Un rechazo de ARCA lanza `ArcaServiceError` y un problema de token o firma, `ArcaAuthError`.
+Las consultas se reintentan ante errores de transporte, como `status()`. Un rechazo de ARCA lanza `ArcaServiceError`; un problema de token o firma, `ArcaAuthError`; un error de sistema de ARCA, `ArcaSoapError`, y una respuesta que no se puede leer, `ArcaResponseError` (una consulta no registra nada, así que nunca es incierta).
 
 ### `status(opts?): Promise<SireServerStatus>`
 
@@ -262,7 +264,11 @@ try {
 El manual define `codigoTrazabilidad` solo como "texto libre": **no documenta que ARCA deduplique por ese campo**, así que reenviar el mismo request puede generar un certificado duplicado. Para recuperar el resultado:
 
 1. Mandá siempre un `codigoTrazabilidad` propio (ej: el ID de la orden de pago) y guardalo junto con la operación como "pendiente" antes de llamar.
-2. Ante un error incierto, no reenvíes automáticamente. Buscá con `consultarCertificados({ periodo, tipoComprobante, numeroComprobante })` los certificados de ese comprobante y compará retenido, régimen, fecha y `codigoTrazabilidad`. También se puede verificar en el micrositio SIRE con clave fiscal.
+2. Ante un error incierto, no reenvíes automáticamente.
+   - **Emisión:** buscá con `consultarCertificados({ periodo, tipoComprobante, numeroComprobante })` los certificados de ese comprobante y compará retenido, régimen, fecha y `codigoTrazabilidad`.
+   - **Anulación:** ya tenés el número del certificado. Consultalo con `consultarCertificado(numero)` y revisá su `estado` para ver si quedó anulado.
+
+   También se puede verificar en el micrositio SIRE con clave fiscal.
 3. Si existe, registrá su número; si no, recién entonces volvé a emitir. Si quedó un duplicado, anulalo con `anularCertificado`.
 
 ```typescript

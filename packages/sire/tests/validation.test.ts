@@ -442,6 +442,21 @@ describe('reglas del manual v1.0.5', () => {
     expect(buildCertificadoRequest({ ...BASE, regimen: 999 }).condicion).toBe(1);
   });
 
+  it('condición: 686-688 admiten las tres; 883 solo 2 y 3', () => {
+    for (const regimen of [686, 687, 688]) {
+      for (const condicion of [Condicion.INSCRIPTO, Condicion.NO_INSCRIPTO, Condicion.NO_CATEGORIZADO]) {
+        expect(buildCertificadoRequest({ ...BASE, regimen, condicion }).condicion).toBe(condicion);
+      }
+      expect(fieldsOf(() => buildCertificadoRequest({ ...BASE, regimen, condicion: undefined }))).toEqual([
+        'condicion',
+      ]);
+    }
+    expect(fieldsOf(() => buildCertificadoRequest({ ...BASE, regimen: 883, condicion: Condicion.INSCRIPTO }))).toEqual([
+      'condicion',
+    ]);
+    expect(buildCertificadoRequest({ ...BASE, regimen: 883, condicion: Condicion.NO_CATEGORIZADO }).condicion).toBe(3);
+  });
+
   it('cae: obligatorio con 14 dígitos en los tipos de TIPOS_CON_CAE, prohibido en el resto', () => {
     const cvlp = { ...BASE, tipoComprobante: TipoComprobante.CVLP_A_PECUARIO };
     expect(fieldsOf(() => buildCertificadoRequest(cvlp))).toEqual(['cae']);
@@ -478,6 +493,21 @@ describe('reglas del manual v1.0.5', () => {
     // La secundaria (63) admite también COE que empiezan con 331.
     const lsg = { ...lpg, tipoComprobante: TipoComprobante.LIQUIDACION_SECUNDARIA_GRANOS };
     expect(buildCertificadoRequest({ ...lsg, coe: '331000000001' }).coe).toBe('331000000001');
+    // coeOriginal no corresponde en la secundaria (63).
+    expect(
+      fieldsOf(() => buildCertificadoRequest({ ...lsg, coe: '331000000001', coeOriginal: '330100000001' })),
+    ).toEqual(['coeOriginal']);
+    // Fuera de 45 y 46 coeOriginal da un solo error, aunque además tenga mal formato.
+    const errores = (() => {
+      try {
+        buildCertificadoRequest({ ...BASE, coeOriginal: 'abc' });
+      } catch (e) {
+        return (e as ArcaValidationError).details.filter((d) => d.field === 'coeOriginal');
+      }
+      return [];
+    })();
+    expect(errores).toHaveLength(1);
+    expect(errores[0].message).toMatch(/no corresponde/);
     // Los demás tipos no llevan coe.
     expect(fieldsOf(() => buildCertificadoRequest({ ...BASE, coe: '330100000001' }))).toEqual(['coe']);
   });
@@ -513,13 +543,30 @@ describe('builders de consulta', () => {
   });
 
   it('buildConsultaPorComprobante: periodo AAAAMM como texto', () => {
-    expect(buildConsultaPorComprobante({ periodo: 202601, tipoComprobante: 1, numeroComprobante: 'A-1' })).toEqual({
+    expect(
+      buildConsultaPorComprobante({ periodo: 202601, tipoComprobante: 1, numeroComprobante: '00003-00008497' }),
+    ).toEqual({
       periodo: '202601',
       tipoComprobante: 1,
-      numeroComprobante: 'A-1',
+      numeroComprobante: '00003-00008497',
     });
     expect(() =>
-      buildConsultaPorComprobante({ periodo: '199912', tipoComprobante: 1, numeroComprobante: 'A-1' }),
+      buildConsultaPorComprobante({ periodo: '199912', tipoComprobante: 1, numeroComprobante: '00003-00008497' }),
     ).toThrow(ArcaValidationError);
+  });
+
+  it('buildConsultaPorComprobante: el número con el formato del tipo, como al emitir', () => {
+    expect(
+      buildConsultaPorComprobante({ periodo: 202601, tipoComprobante: 5, numeroComprobante: 'A-1' }).numeroComprobante,
+    ).toBe('A-1');
+    expect(
+      fieldsOf(() => buildConsultaPorComprobante({ periodo: 202601, tipoComprobante: 1, numeroComprobante: 'A-1' })),
+    ).toEqual(['numeroComprobante']);
+    expect(
+      fieldsOf(() => buildConsultaPorComprobante({ periodo: 202601, tipoComprobante: 5, numeroComprobante: 'A 1' })),
+    ).toEqual(['numeroComprobante']);
+    expect(
+      fieldsOf(() => buildConsultaPorComprobante({ periodo: 202601, tipoComprobante: 8, numeroComprobante: 'A-1' })),
+    ).toEqual(['tipoComprobante']);
   });
 });

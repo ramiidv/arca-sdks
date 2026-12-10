@@ -9,7 +9,8 @@ import { ArcaSire } from '@ramiidv/arca-sire';
 
 async function main() {
   const [a, b, c] = process.argv.slice(2);
-  if (!a) throw new Error('Uso: consultar-certificados.ts <numeroCertificado> | <periodo> <tipo> <numero>');
+  const uso = 'Uso: consultar-certificados.ts <numeroCertificado> | <periodo> <tipo> <numero>';
+  if (!a || (b !== undefined && c === undefined)) throw new Error(uso);
 
   const sire = new ArcaSire({
     cert: readFileSync('./certs/certificado.crt', 'utf-8'),
@@ -18,7 +19,7 @@ async function main() {
     production: false,
   });
 
-  if (b === undefined) {
+  if (b === undefined || c === undefined) {
     const cert = await sire.consultarCertificado(a);
     console.log(cert ?? 'No consta el certificado');
     return;
@@ -27,7 +28,7 @@ async function main() {
   const certs = await sire.consultarCertificados({
     periodo: a,
     tipoComprobante: Number(b),
-    numeroComprobante: c ?? '',
+    numeroComprobante: c,
   });
   console.log(`${certs.length} certificado(s)`);
   for (const cert of certs) console.log(cert.numeroCertificado, cert.estado, cert.importeRetencion);

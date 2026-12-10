@@ -96,10 +96,14 @@ export class ArcaSire extends ArcaSdkBase<'sire'> {
   /**
    * Consulta un certificado por su número de 25 dígitos (el `certificadoNro`
    * que devolvió `emitirCertificado`). Devuelve `null` si ARCA responde que no
-   * consta. Es una consulta: se puede reintentar.
+   * consta (el número es único: si la respuesta trajera más de uno, se devuelve
+   * el primero). Es una consulta: se puede reintentar.
    *
    * @throws ArcaValidationError si el número no tiene 25 dígitos.
    * @throws ArcaServiceError si ARCA rechaza la consulta (ej: CUIT sin acceso).
+   * @throws ArcaAuthError si falla la autenticación (WSAA o token/sign rechazado).
+   * @throws ArcaSoapError si hay un error de transporte o de sistema de ARCA.
+   * @throws ArcaResponseError si la respuesta no tiene la forma esperada.
    */
   async consultarCertificado(numeroCertificado: string, opts?: CallOptions): Promise<CertificadoConsultado | null> {
     const numero = buildConsultaPorNumero(numeroCertificado);
@@ -114,6 +118,9 @@ export class ArcaSire extends ArcaSdkBase<'sire'> {
    *
    * @throws ArcaValidationError si los datos son inválidos.
    * @throws ArcaServiceError si ARCA rechaza la consulta.
+   * @throws ArcaAuthError si falla la autenticación (WSAA o token/sign rechazado).
+   * @throws ArcaSoapError si hay un error de transporte o de sistema de ARCA.
+   * @throws ArcaResponseError si la respuesta no tiene la forma esperada.
    */
   async consultarCertificados(
     params: ConsultarCertificadosParams,

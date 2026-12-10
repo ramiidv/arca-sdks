@@ -17,6 +17,7 @@ import type {
   AnularCertificadoParams,
   CertificadoAnulacionRequest,
   CertificadoRequest,
+  ConsultaPorComprobanteRequest,
   ConsultarCertificadosParams,
   EmitirCertificadoParams,
   FechaHora,
@@ -75,6 +76,32 @@ function detail(field: string, message: string, value: unknown): ValidationError
   return { field, message: `${field}: ${message}`, value };
 }
 
+/** `tipoComprobante` está en la tabla TIPO_COMPROBANTE (manual 5.3). */
+function tipoEnTabla(tipo: number): boolean {
+  return TIPOS_CON_COE.includes(tipo) || Object.hasOwn(NUMERO_COMPROBANTE_FORMATO, tipo);
+}
+
+/**
+ * Error de formato de `numeroComprobante` para un tipo de la tabla que lleva
+ * número (no los de `TIPOS_CON_COE`); `undefined` si es válido.
+ */
+function errorNumeroComprobante(tipo: number, numero: string, when: string): ValidationErrorDetail | undefined {
+  const maxLength = NUMERO_COMPROBANTE_FORMATO[tipo];
+  if (maxLength === 0) {
+    return NUMERO_PV_RE.test(numero)
+      ? undefined
+      : detail('numeroComprobante', 'formato esperado: 99999-99999999', numero);
+  }
+  if (numero.trim() === '') return detail('numeroComprobante', 'debe ser un texto no vacío', numero);
+  if (numero.length > maxLength) {
+    return detail('numeroComprobante', `admite hasta ${maxLength} caracteres ${when}`, numero);
+  }
+  if (!ALFANUMERICO_RE.test(numero)) {
+    return detail('numeroComprobante', `admite solo letras, dígitos y los separadores - / . ${when}`, numero);
+  }
+  return undefined;
+}
+
 function invalid(field: string, message: string, value: unknown): ArcaValidationError {
   return new ArcaValidationError(`Campo "${field}" inválido: ${message}`, [detail(field, message, value)], field);
 }
@@ -128,11 +155,11 @@ export function formatSireDateTime(value: FechaHora, field = 'fecha'): string {
 }
 
 /**
- * Valida un importe `xs:double` de SIRE (11 enteros + 2 decimales) y lo devuelve
+ * Valida un importe `xs:double` de SIRE (13 enteros + 2 decimales) y lo devuelve
  * redondeado a 2 decimales, mitad al par (`"2100.00"`). Valida como `importeRetencion`: no
  * negativo (el manual no lo dice; es criterio del SDK).
  *
- * @throws ArcaValidationError si no es un número finito, es negativo o excede 11 enteros.
+ * @throws ArcaValidationError si no es un número finito, es negativo o excede 13 enteros.
  */
 export function formatImporte(value: number, field = 'importe'): string {
   return encodeRequest({ [field]: value }, { [field]: CERTIFICADO.importeRetencion }, field)[field] as string;
@@ -203,28 +230,18 @@ function reglasCertificado(
 
   const tipo = p.tipoComprobante;
   if (tipo === undefined || !Number.isSafeInteger(tipo)) return; // el schema ya lo reporta
-  const conCoe = TIPOS_CON_COE.includes(tipo);
-  if (!conCoe && !Object.hasOwn(NUMERO_COMPROBANTE_FORMATO, tipo)) {
+  if (!tipoEnTabla(tipo)) {
     errors.push(detail('tipoComprobante', 'debe existir en la tabla TIPO_COMPROBANTE', tipo));
     return;
   }
+  const conCoe = TIPOS_CON_COE.includes(tipo);
   const when = `para el tipoComprobante ${tipo}`;
 
   reglasIdentificacion(p, tipo, conCoe, when, required, forbidden, errors);
 
-  const numero = conCoe ? undefined : p.numeroComprobante;
-  const maxLength = NUMERO_COMPROBANTE_FORMATO[tipo];
-  if (typeof numero === 'string') {
-    if (maxLength === 0) {
-      if (!NUMERO_PV_RE.test(numero))
-        errors.push(detail('numeroComprobante', 'formato esperado: 99999-99999999', numero));
-    } else if (numero.trim() === '') {
-      errors.push(detail('numeroComprobante', 'debe ser un texto no vacío', numero));
-    } else if (numero.length > maxLength) {
-      errors.push(detail('numeroComprobante', `admite hasta ${maxLength} caracteres ${when}`, numero));
-    } else if (!ALFANUMERICO_RE.test(numero)) {
-      errors.push(detail('numeroComprobante', `admite solo letras, dígitos y los separadores - / . ${when}`, numero));
-    }
+  if (!conCoe && typeof p.numeroComprobante === 'string') {
+    const error = errorNumeroComprobante(tipo, p.numeroComprobante, when);
+    if (error) errors.push(error);
   }
 
   if (
@@ -300,10 +317,15 @@ function reglasIdentificacion(
     forbidden('coe', when);
   }
 
-  if (tipo === TipoComprobante.LIQUIDACION_PRIMARIA_GRANOS_AJUSTE_NEGATIVO) required('coeOriginal', when);
-  else if (tipo !== TipoComprobante.LIQUIDACION_PRIMARIA_GRANOS) forbidden('coeOriginal', when);
-  if (typeof p.coeOriginal === 'string' && !COE_PRIMARIA_RE.test(p.coeOriginal)) {
-    errors.push(detail('coeOriginal', 'formato esperado: 12 dígitos que empiezan con 3301 o 3302', p.coeOriginal));
+  const admiteCoeOriginal =
+    tipo === TipoComprobante.LIQUIDACION_PRIMARIA_GRANOS ||
+    tipo === TipoComprobante.LIQUIDACION_PRIMARIA_GRANOS_AJUSTE_NEGATIVO;
+  if (!admiteCoeOriginal) forbidden('coeOriginal', when);
+  else {
+    if (tipo === TipoComprobante.LIQUIDACION_PRIMARIA_GRANOS_AJUSTE_NEGATIVO) required('coeOriginal', when);
+    if (typeof p.coeOriginal === 'string' && !COE_PRIMARIA_RE.test(p.coeOriginal)) {
+      errors.push(detail('coeOriginal', 'formato esperado: 12 dígitos que empiezan con 3301 o 3302', p.coeOriginal));
+    }
   }
 
   if (TIPOS_CON_CAE.includes(tipo)) {
@@ -386,18 +408,29 @@ export function buildConsultaPorNumero(numeroCertificado: string): string {
 
 /**
  * Valida los datos de `consultarCertificados`: `periodo` `AAAAMM` (número o
- * texto), tipo de comprobante y número no vacío.
+ * texto), `tipoComprobante` de la tabla TIPO_COMPROBANTE y `numeroComprobante`
+ * con el mismo formato que al emitir (en los tipos con `coe`, 45, 46 y 63, solo
+ * se exige un texto no vacío). Un número mal escrito daría "no consta" en lugar
+ * de encontrar el certificado.
  *
  * @throws ArcaValidationError con un detalle por campo inválido.
  */
-export function buildConsultaPorComprobante(params: ConsultarCertificadosParams): {
-  periodo: string;
-  tipoComprobante: number;
-  numeroComprobante: string;
-} {
+export function buildConsultaPorComprobante(params: ConsultarCertificadosParams): ConsultaPorComprobanteRequest {
   const p: Partial<ConsultarCertificadosParams> = params ?? {};
   const input = { ...p, periodo: typeof p.periodo === 'number' ? String(p.periodo) : p.periodo };
-  const out = encodeRequest(input, CONSULTA_POR_COMPROBANTE, 'consultarCertificadoPorComprobante');
+  const out = encodeRequest(input, CONSULTA_POR_COMPROBANTE, 'consultarCertificadoPorComprobante', (_, errors) => {
+    const tipo = p.tipoComprobante;
+    if (errors.some((e) => e.field === 'tipoComprobante') || typeof tipo !== 'number') return;
+    if (!tipoEnTabla(tipo)) {
+      errors.push(detail('tipoComprobante', 'debe existir en la tabla TIPO_COMPROBANTE', tipo));
+      return;
+    }
+    const numero = p.numeroComprobante;
+    if (TIPOS_CON_COE.includes(tipo) || typeof numero !== 'string') return;
+    if (errors.some((e) => e.field === 'numeroComprobante')) return;
+    const error = errorNumeroComprobante(tipo, numero, `para el tipoComprobante ${tipo}`);
+    if (error) errors.push(error);
+  });
   return {
     periodo: out.periodo as string,
     tipoComprobante: Number(out.tipoComprobante),

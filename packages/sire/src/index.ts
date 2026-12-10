@@ -56,6 +56,7 @@ export type {
   CertificadoAnulacionRequest,
   CertificadoResult,
   ConsultarCertificadosParams,
+  ConsultaPorComprobanteRequest,
   CertificadoConsultado,
   SireHeaderInfo,
   SireServerStatus,

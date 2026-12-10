@@ -1,5 +1,11 @@
-import { ArcaAuthError, ArcaServiceError, ArcaSoapError, ArcaValidationError } from '@ramiidv/arca-common';
-import { mockFetch, xmlResponse } from '@ramiidv/arca-common/testing';
+import {
+  ArcaAuthError,
+  ArcaResponseError,
+  ArcaServiceError,
+  ArcaSoapError,
+  ArcaValidationError,
+} from '@ramiidv/arca-common';
+import { mockFetch, mockFetchWith, xmlResponse } from '@ramiidv/arca-common/testing';
 import { describe, expect, it } from 'vitest';
 import { HEADER_INFO, NS, envelope, fault, makeSire, sentBody } from './helpers.js';
 
@@ -83,6 +89,55 @@ describe('consultarCertificado (por número)', () => {
     expect(err).toBeInstanceOf(ArcaValidationError);
     expect(m.calls).toHaveLength(0);
   });
+
+  it('si la respuesta trae dos certificados, devuelve el primero', async () => {
+    const otro = '2005000000000000000012346';
+    const m = mockFetch(
+      respuesta(
+        'consultarCertificadoPorNumero',
+        `<certificados><certificado>${CERT(NUMERO)}</certificado><certificado>${CERT(otro)}</certificado></certificados>`,
+      ),
+    );
+    expect((await makeSire(m).consultarCertificado(NUMERO))?.numeroCertificado).toBe(NUMERO);
+  });
+
+  it('token/sign rechazado → ArcaAuthError', async () => {
+    const err = await makeSire(mockFetch(xmlResponse(fault('soapenv:Server', 'INVALID_SIGN'), 500)))
+      .consultarCertificado(NUMERO)
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(ArcaAuthError);
+  });
+
+  it('una respuesta que no decodifica → ArcaResponseError no incierto, con el método', async () => {
+    const m = mockFetch(
+      respuesta('consultarCertificadoPorNumero', `<certificado><importeRetencion>abc</importeRetencion></certificado>`),
+    );
+    const err = await makeSire(m)
+      .consultarCertificado(NUMERO)
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(ArcaResponseError);
+    expect(err.uncertain).toBeFalsy();
+    expect(err.message).toMatch(/^SIRE consultarCertificadoPorNumero: /);
+  });
+
+  it('"No consta" con soapenv:Server no es "sin resultados": ArcaSoapError', async () => {
+    const noConsta = fault('soapenv:Server', 'No consta en nuestras bases el Certificado informado');
+    const err = await makeSire(mockFetch(xmlResponse(noConsta, 500)))
+      .consultarCertificado(NUMERO)
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(ArcaSoapError);
+  });
+
+  it('pasa el signal al request; con el signal ya abortado no llama', async () => {
+    const m = mockFetch(respuesta('consultarCertificadoPorNumero', ''));
+    const controller = new AbortController();
+    await makeSire(m).consultarCertificado(NUMERO, { signal: controller.signal });
+    expect(m.calls[0].signal).toBeDefined();
+    controller.abort();
+    const sinLlamar = mockFetchWith(() => respuesta('consultarCertificadoPorNumero', ''));
+    await expect(makeSire(sinLlamar).consultarCertificado(NUMERO, { signal: controller.signal })).rejects.toThrow();
+    expect(sinLlamar.calls).toHaveLength(0);
+  });
 });
 
 describe('consultarCertificados (por comprobante)', () => {
@@ -146,10 +201,44 @@ describe('consultarCertificados (por comprobante)', () => {
       .catch((e) => e);
     expect(auth).toBeInstanceOf(ArcaAuthError);
 
-    const sys = await makeSire(mockFetch(xmlResponse(fault('soapenv:Server', 'Error interno'), 500)), { retries: 0 })
+    const sys = await makeSire(mockFetch(xmlResponse(fault('soapenv:Server', 'Error interno'), 500)))
       .consultarCertificados(PARAMS)
       .catch((e) => e);
     expect(sys).toBeInstanceOf(ArcaSoapError);
+  });
+
+  it('"XML invalido" con soapenv:Server es un rechazo: ArcaServiceError', async () => {
+    const xml = fault('soapenv:Server', 'XML invalido, no cumple el schema: periodo');
+    const err = await makeSire(mockFetch(xmlResponse(xml, 500)))
+      .consultarCertificados(PARAMS)
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(ArcaServiceError);
+  });
+
+  it('valida el formato del número y la tabla de tipos como al emitir', async () => {
+    const m = mockFetch('');
+    const sire = makeSire(m);
+    const campos = async (p: Parameters<typeof sire.consultarCertificados>[0]) => {
+      const err = await sire.consultarCertificados(p).catch((e) => e);
+      expect(err).toBeInstanceOf(ArcaValidationError);
+      return err.details.map((d: { field: string }) => d.field);
+    };
+    expect(await campos({ ...PARAMS, numeroComprobante: '3-8497' })).toEqual(['numeroComprobante']);
+    expect(await campos({ ...PARAMS, tipoComprobante: 7 })).toEqual(['tipoComprobante']);
+    expect(await campos({ ...PARAMS, tipoComprobante: 6, numeroComprobante: '1234567890123' })).toEqual([
+      'numeroComprobante',
+    ]);
+    expect(m.calls).toHaveLength(0);
+  });
+
+  it('en los tipos con coe (45, 46, 63) solo exige un número no vacío', async () => {
+    const m = mockFetch(respuesta('consultarCertificadoPorComprobante', ''));
+    await makeSire(m).consultarCertificados({
+      periodo: 202610,
+      tipoComprobante: 45,
+      numeroComprobante: '330100000001',
+    });
+    expect(m.calls).toHaveLength(1);
   });
 
   it('es una consulta: un 503 se reintenta', async () => {
