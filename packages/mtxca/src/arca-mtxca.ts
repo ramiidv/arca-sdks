@@ -5,7 +5,8 @@ import { MtxcaClient } from './mtxca-client.js';
 import { urlQR } from './qr.js';
 import type { ComprobanteQR } from './qr.js';
 import { buildComprobante } from './serialize.js';
-import { reglaFechaHoraGen, reglasComprobanteCAE, reglasComprobanteCAEA } from './validation.js';
+import { checkTope, reglaFechaHoraGen, reglasComprobanteCAE, reglasComprobanteCAEA } from './validation.js';
+import type { ContextoReglas } from './validation.js';
 import type {
   ActividadVigente,
   ArcaMtxcaConfig,
@@ -47,10 +48,15 @@ const SIN_COMPROBANTES = 1502;
 export class ArcaMtxca extends ArcaSdkBase<'wsmtxca'> {
   /** Cliente SOAP de bajo nivel (acceso directo). */
   public readonly client: MtxcaClient;
+  /** Contexto de las validaciones locales (CUIT emisora y tope de identificación). */
+  private readonly reglas: ContextoReglas;
 
-  /** @throws ArcaValidationError si la CUIT es inválida. */
+  /** @throws ArcaValidationError si la CUIT o `montoIdentificacionConsumidorFinal` son inválidos. */
   constructor(config: ArcaMtxcaConfig) {
     super(config, { wsmtxca: MTXCA_SERVICE_ID });
+    const tope = config.montoIdentificacionConsumidorFinal;
+    if (tope !== undefined) checkTope(tope);
+    this.reglas = { cuitEmisor: this.cuit, montoIdentificacionConsumidorFinal: tope };
     this.client = new MtxcaClient({
       endpoint: this.endpoint(ENDPOINTS.wsmtxca, config.endpoints?.wsmtxca),
       transport: this.transport,
@@ -113,9 +119,7 @@ export class ArcaMtxca extends ArcaSdkBase<'wsmtxca'> {
     buildComprobante(
       { ...request, numeroComprobante: request?.numeroComprobante ?? 1 },
       'cae',
-      opts?.validarImportes !== false
-        ? (c, errors) => reglasComprobanteCAE(c, errors, { cuitEmisor: this.cuit })
-        : undefined,
+      opts?.validarImportes !== false ? (c, errors) => reglasComprobanteCAE(c, errors, this.reglas) : undefined,
     );
 
     const numeroComprobante =
@@ -226,7 +230,7 @@ export class ArcaMtxca extends ArcaSdkBase<'wsmtxca'> {
     comprobante: MtxcaComprobanteCAEA,
     opts?: CallOptions,
   ): Promise<MtxcaInformarCAEAResult> {
-    buildComprobante(comprobante, 'caea', (c, errors) => reglasComprobanteCAEA(c, errors, { cuitEmisor: this.cuit }));
+    buildComprobante(comprobante, 'caea', (c, errors) => reglasComprobanteCAEA(c, errors, this.reglas));
     const auth = await this.auth(opts);
     return this.client.informarComprobanteCAEA(auth, comprobante, this.callOptions(opts));
   }

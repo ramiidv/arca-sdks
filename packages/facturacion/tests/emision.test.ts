@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArcaResultadoIncierto, ArcaWSFEError } from '../src/errors.js';
 import {
   ArcaAuthError,
@@ -345,6 +345,14 @@ describe('CAEA', () => {
 });
 
 describe('FCE MiPyME con concepto 1 (productos)', () => {
+  // Las fechas de estos casos son de octubre/noviembre de 2026: se fija el reloj.
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-10-30T12:00:00-03:00'), toFake: ['Date'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('envía FchVtoPago sin FchServDesde/FchServHasta (validación 10163)', async () => {
     const arca = await arcaDePrueba();
     const mock = mockArcaFetch({

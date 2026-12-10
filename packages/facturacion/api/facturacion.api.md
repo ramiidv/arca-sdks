@@ -23,6 +23,7 @@ import { FileTicketStorage } from '@ramiidv/arca-common';
 import { generarUrlQR } from '@ramiidv/arca-common';
 import { LegacyTlsMode } from '@ramiidv/arca-common';
 import { MemoryTicketStorage } from '@ramiidv/arca-common';
+import { MONTO_IDENTIFICACION_CONSUMIDOR_FINAL } from '@ramiidv/arca-common';
 import { QR_URL } from '@ramiidv/arca-common';
 import { QRInput } from '@ramiidv/arca-common';
 import { QROptions } from '@ramiidv/arca-common';
@@ -34,6 +35,8 @@ import type { ServiceStatus } from '@ramiidv/arca-common';
 import { ServiceTransport } from '@ramiidv/arca-common';
 import { SoapServiceClient } from '@ramiidv/arca-common';
 import { TicketStorage } from '@ramiidv/arca-common';
+import { TransparenciaFiscal } from '@ramiidv/arca-common';
+import { TRIBUTOS_TRANSPARENCIA_FISCAL } from '@ramiidv/arca-common';
 import { WsaaClient } from '@ramiidv/arca-common';
 
 export { AccessTicket }
@@ -65,7 +68,9 @@ export interface ArcaConfig extends ArcaSdkConfig {
         wsfe?: string;
         wsfex?: string;
     };
+    montoIdentificacionConsumidorFinal?: number;
     paramCacheTTLMs?: number;
+    tributosTransparenciaFiscal?: readonly number[];
 }
 
 // @public
@@ -210,9 +215,7 @@ export class ArcaWSFEError extends ArcaServiceError {
 // @public
 export function armarComprobante(opts: FacturarOpts & {
     cbteNro: number;
-}, ctx?: {
-    ahora?: Date;
-}): ComprobanteArmado;
+}, ctx?: OpcionesComprobante): ComprobanteArmado;
 
 // @public (undocumented)
 export interface CaeaRegInfRequest {
@@ -278,10 +281,12 @@ export interface CaeaSolicitarResult {
 // @public
 export function calcularTotales(items: LineItem[], opts?: {
     tributos?: {
+        id?: number;
         importe: number;
     }[];
     tipoC?: boolean;
     descuentoGlobal?: number;
+    tributosTransparenciaFiscal?: readonly number[];
 }): {
     importes: Importes;
     iva: AlicuotaIva[];
@@ -373,6 +378,9 @@ export enum CbteTipo {
     // (undocumented)
     RECIBO_M = 54
 }
+
+// @public
+export function checkIdentificacionConsumidorFinal(opts: Pick<FacturarOpts, 'docTipo' | 'moneda' | 'cotizacion'>, total: number, tope?: number, campo?: string): void;
 
 // @public (undocumented)
 export type ClaseComprobante = 'factura' | 'nota_credito' | 'nota_debito';
@@ -520,7 +528,7 @@ export interface FacturaResult {
 }
 
 // @public
-export function facturaResultDesdeConsulta(consulta: FECompConsultarResult): FacturaResult;
+export function facturaResultDesdeConsulta(consulta: FECompConsultarResult, opts?: Pick<OpcionesComprobante, 'tributosTransparenciaFiscal'>): FacturaResult;
 
 // @public (undocumented)
 export interface FacturarExpoOpts {
@@ -712,6 +720,7 @@ export interface Importes {
     noGravado: number;
     // (undocumented)
     total: number;
+    transparenciaFiscal?: TransparenciaFiscal;
     // (undocumented)
     tributos: number;
 }
@@ -879,6 +888,8 @@ export interface MonedaItem {
     id: string;
 }
 
+export { MONTO_IDENTIFICACION_CONSUMIDOR_FINAL }
+
 // @public
 export const NOTA_CREDITO_MAP: Record<number, number>;
 
@@ -899,6 +910,13 @@ export interface NotaDebitoOpts extends Omit<FacturarOpts, 'cbteTipo'> {
 export interface Opcional {
     id: string;
     valor: string;
+}
+
+// @public
+export interface OpcionesComprobante {
+    ahora?: Date;
+    montoIdentificacionConsumidorFinal?: number;
+    tributosTransparenciaFiscal?: readonly number[];
 }
 
 // @public
@@ -991,6 +1009,16 @@ export enum TipoExpo {
     SERVICIOS = 2
 }
 
+export { TransparenciaFiscal }
+
+// @public
+export function transparenciaFiscal(comprobante: {
+    iva?: readonly (Pick<AlicuotaIva, 'importe'> & Partial<AlicuotaIva>)[];
+    tributos?: readonly (Pick<Tributo, 'importe'> & Partial<Tributo>)[];
+}, opts?: {
+    tributosTransparenciaFiscal?: readonly number[];
+}): TransparenciaFiscal;
+
 // @public (undocumented)
 export interface Tributo {
     alic: number;
@@ -999,6 +1027,8 @@ export interface Tributo {
     id: number;
     importe: number;
 }
+
+export { TRIBUTOS_TRANSPARENCIA_FISCAL }
 
 // @public (undocumented)
 export enum TributoTipo {

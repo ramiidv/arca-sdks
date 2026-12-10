@@ -660,6 +660,13 @@ describe('WSCPE DG: validación local (no llama a ARCA)', () => {
     return [];
   };
 
+  it('tarifa: hasta 7 enteros y 2 decimales también en DG (tipo Tarifa, manual v2.2.2)', () => {
+    const p = autorizarAutomotorDG();
+    const conTarifa = (tarifa: number) => ({ ...p, transporte: { ...p.transporte, tarifa } });
+    expect(campos(() => validateAutorizarCPEAutomotorDG(conTarifa(9999999.99)))).toEqual([]);
+    expect(campos(() => validateAutorizarCPEAutomotorDG(conTarifa(10000000)))).toEqual(['transporte.tarifa']);
+  });
+
   it('reglas "solo si" del manual: cuitTitularPlanta, embalaje a granel y fechaLote', () => {
     const p = autorizarAutomotorDG();
     expect(campos(() => validateAutorizarCPEAutomotorDG(p))).toEqual([]);

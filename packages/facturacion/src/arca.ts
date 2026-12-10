@@ -21,11 +21,18 @@ import {
   parseFacturaResult,
   formatFechaHora,
   redondear2,
-  totalesDe,
+  validarYTotalizar,
 } from './facturacion.js';
+import type { OpcionesComprobante } from './facturacion.js';
 import { ArcaConflictoExpo, ArcaResultadoIncierto, ArcaResultadoInciertoExpo } from './errors.js';
 import type { OperacionEmision } from './errors.js';
-import { fail, validateFacturarOpts, validateFacturarExpoOpts, validateInvoiceRequest } from './validation.js';
+import {
+  checkTope,
+  checkTributosTransparencia,
+  fail,
+  validateFacturarExpoOpts,
+  validateInvoiceRequest,
+} from './validation.js';
 import type {
   ArcaConfig,
   WsfeAuth,
@@ -101,15 +108,26 @@ export class ArcaFacturacion extends ArcaSdkBase<ArcaService> {
   private readonly cuitNum: number;
   private readonly paramCache = new Map<string, { data: Promise<unknown>; expires: number }>();
   private readonly paramCacheTTLMs: number;
+  /** Opciones de la config que usan `armarComprobante` y la emisión. */
+  private readonly opcionesComprobante: Omit<OpcionesComprobante, 'ahora'>;
 
   /**
-   * @throws ArcaValidationError si el CUIT no es válido (dígito verificador).
+   * @throws ArcaValidationError si el CUIT no es válido (dígito verificador), o si
+   *   `montoIdentificacionConsumidorFinal` o `tributosTransparenciaFiscal` son inválidos.
    */
   constructor(config: ArcaConfig) {
     // Los defaults (timeout 30s, 1 reintento, 1s de backoff, TTL 12h) los aplica arca-common.
     super(config, WSAA_SERVICES);
     this.cuitNum = Number(this.cuit);
     this.paramCacheTTLMs = config.paramCacheTTLMs ?? DEFAULT_PARAM_CACHE_TTL_MS;
+    const tope = config.montoIdentificacionConsumidorFinal;
+    if (tope !== undefined) checkTope(tope);
+    const tributos = config.tributosTransparenciaFiscal;
+    if (tributos !== undefined) checkTributosTransparencia(tributos);
+    this.opcionesComprobante = {
+      montoIdentificacionConsumidorFinal: tope,
+      tributosTransparenciaFiscal: tributos ? [...tributos] : undefined,
+    };
 
     const endpoints = config.endpoints ?? {};
     const transport = this.transport;
@@ -154,7 +172,7 @@ export class ArcaFacturacion extends ArcaSdkBase<ArcaService> {
    * si ARCA rechaza el request (`Errors`), `ArcaWSFEError`.
    */
   async crearFactura(request: InvoiceRequest, call?: CallOptions): Promise<FECAESolicitarResult> {
-    validateInvoiceRequest(request);
+    validateInvoiceRequest(request, this.opcionesComprobante);
     const opts = this.opts(call);
     const auth = await this.getAuth('wsfe', opts);
     return this.wsfe.solicitarCAE(auth, request, opts);
@@ -203,7 +221,7 @@ export class ArcaFacturacion extends ArcaSdkBase<ArcaService> {
    * es incierto, pasalo a `recuperarComprobante`.
    */
   armarComprobante(opts: FacturarOpts & { cbteNro: number }): ComprobanteArmado {
-    return armarComprobante(opts, { ahora: this.wsaa.now() });
+    return armarComprobante(opts, { ...this.opcionesComprobante, ahora: this.wsaa.now() });
   }
 
   /**
@@ -322,8 +340,7 @@ export class ArcaFacturacion extends ArcaSdkBase<ArcaService> {
    * descuento inválido no gasta una consulta.
    */
   private async prepararComprobante(opts: FacturarOpts, call?: CallOptions, ahora: Date = this.wsaa.now()) {
-    validateFacturarOpts(opts, { cuitEmisor: this.cuitNum, ahora });
-    const totales = totalesDe(opts);
+    const totales = validarYTotalizar(opts, { ...this.opcionesComprobante, cuitEmisor: this.cuitNum, ahora });
     const cbteNro = opts.cbteNro ?? (await this.siguienteComprobante(opts.ptoVta, opts.cbteTipo, call));
     return buildInvoiceDetail(opts, cbteNro, ahora, totales);
   }
@@ -355,7 +372,7 @@ export class ArcaFacturacion extends ArcaSdkBase<ArcaService> {
     const encontrado = await this.consultarComprobante(intento.cbteTipo, intento.ptoVta, intento.cbteNro, call);
     if (!coincidenDatos(encontrado, intento)) return { estado: 'conflicto', encontrado };
     // Lanza ArcaRechazoError si ARCA lo informa rechazado.
-    return { estado: 'autorizado', resultado: facturaResultDesdeConsulta(encontrado) };
+    return { estado: 'autorizado', resultado: facturaResultDesdeConsulta(encontrado, this.opcionesComprobante) };
   }
 
   /** Consulta un comprobante previamente autorizado. */
@@ -668,7 +685,7 @@ export class ArcaFacturacion extends ArcaSdkBase<ArcaService> {
    * **no** lanza `ArcaRechazoError` (sí `registrarFacturaCAEA`).
    */
   async registrarCAEA(request: CaeaRegInfRequest, call?: CallOptions): Promise<CaeaRegInfResult> {
-    validateInvoiceRequest(request);
+    validateInvoiceRequest(request, this.opcionesComprobante);
     request.invoices.forEach((inv, i) => {
       if (!inv.caea) fail(`invoices[${i}].caea`, 'caea es requerido');
       if (!inv.cbteFchHsGen)

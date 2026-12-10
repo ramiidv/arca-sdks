@@ -108,6 +108,8 @@ El SDK completa el número (último autorizado + 1), la fecha (hora de Argentina
 | `alreadyAuthenticatedCooldownMs` | `number`                        | 2 min / 10 min     | Espera tras `coe.alreadyAuthenticated` (producción / homologación); `0` la desactiva                 |
 | `paramCacheTTLMs`                | `number`                        | `86400000`         | TTL del cache de tablas de parámetros (0 lo desactiva). Puntos de venta y cotizaciones no se cachean |
 | `endpoints`                      | `{ wsaa?, wsfe?, wsfex? }`      | —                  | URLs propias (proxy, mock)                                                                           |
+| `montoIdentificacionConsumidorFinal` | `number`                    | `10000000`         | Total en pesos desde el que se rechaza localmente un comprobante con `docTipo` 99 (RG 5700/2025), también en la API raw. `Infinity` lo desactiva |
+| `tributosTransparenciaFiscal`    | `number[]`                      | `[1, 4]`           | Tributos que suman en `importes.transparenciaFiscal.otrosImpuestosNacionalesIndirectos` (RG 5614). Con `[]`, "otros" da 0 |
 | `legacyTls`                      | `'auto' \| 'never' \| 'always'` | `'auto'`           | Transporte TLS para los hosts de producción con DH de 1024 bits (ver [Entornos](#entornos))          |
 | `maxResponseBytes`               | `number`                        | `52428800`         | Tamaño máximo del body de una respuesta (50 MB)                                                      |
 | `fetch`                          | `typeof fetch`                  | `globalThis.fetch` | `fetch` propio (proxy, mTLS, tests)                                                                  |
@@ -144,7 +146,8 @@ arrays sin el contenedor del XML (`resultGet.iva` en lugar de `ResultGet.Iva.Ali
 | `consultarComprobante(cbteTipo, ptoVta, cbteNro)` | Consulta un comprobante (`FECompConsultar`)                                                                                                                                                                                                       |
 
 `FacturaResult` (siempre un comprobante autorizado): `cae`, `caeVencimiento?`, `cbteNro`, `ptoVta`,
-`cbteTipo`, `importes` (`total`, `neto`, `iva`, `exento`, `noGravado`, `tributos`, `descuento?`),
+`cbteTipo`, `importes` (`total`, `neto`, `iva`, `exento`, `noGravado`, `tributos`, `descuento?`,
+`transparenciaFiscal?`; ver [Comprobante impreso](#comprobante-impreso)),
 `observaciones`, `eventos`, `fecha?`, `docTipo?`, `docNro?`, `moneda?`, `cotizacion?`,
 `tipoCodAut?` y `raw`. Si ARCA rechaza el comprobante, `facturar`, `notaCredito` y `notaDebito`
 lanzan `ArcaRechazoError` (`operacion: 'FECAESolicitar'`). La API raw (`crearFactura`,
@@ -201,7 +204,8 @@ const r = await arca.facturar({
     { neto: 150 }, // no gravado (ImpTotConc)
   ],
 });
-// r.importes: { neto: 1500, iva: 262.5, exento: 300, noGravado: 150, tributos: 0, total: 2212.5 }
+// r.importes: { neto: 1500, iva: 262.5, exento: 300, noGravado: 150, tributos: 0, total: 2212.5,
+//   transparenciaFiscal: { ivaContenido: 262.5, otrosImpuestosNacionalesIndirectos: 0 } }
 
 // Precios finales (IVA incluido) con descuento global, típico de un punto de venta
 await arca.facturar({
@@ -320,6 +324,7 @@ validación 10175).
 | Seguros de Caución: 2901/2902 en 1, 2, 3, 6, 7 y 8, de 1 a 30 caracteres, en igual cantidad, hasta 6000 opcionales                                                                                                      | 10273-10276, 10280, 10281         |
 | Factura/NC/ND B al No Categorizado (23000000000) con importes gravados y sin tributos: tributo 13 (con otros tributos, la 10283 solo observa)                                                                           | 10067                             |
 | Moneda: `PES` con cotización 1; extranjera con cotización (hasta 4 enteros), salvo `canMisMonExt: 'S'`                                                                                                                  | 10038, 10039, 10241               |
+| Consumidor final sin identificar (`docTipo` 99): total en pesos menor que `montoIdentificacionConsumidorFinal` ($10.000.000). En moneda extranjera se convierte con `cotizacion`; sin cotización (`canMisMonExt: 'S'`) no se controla localmente y lo rechaza ARCA. También en la API raw (`docTipo`, `impTotal`, `monCotiz`) | 10015 (RG 5700/2025)              |
 | Compradores: solo A, B, C o M (no FCE) con concepto 1; al menos 2 (uno es el receptor), CUIT/CUIL/CDI de 11 dígitos, sin repetir, porcentajes con 2 decimales que suman 100 y el receptor entre los de mayor porcentaje | 10134-10147, 10150, 10194         |
 | API raw: `ImpTotal` = suma de importes; `ImpIVA` y `ImpTrib` = suma de sus arrays (margen del manual)                                                                                                                   | 10048, 10023, 10029               |
 | API raw: `CondicionIVAReceptorId` obligatorio, también con `DocTipo` 99                                                                                                                                                 | 10246                             |
@@ -347,7 +352,8 @@ Según la RG 1415, la RG 5003/2021 y la tabla de condiciones por clase del manua
 import { CbteTipo, IvaTipo, armarComprobante, calcularTotales } from '@ramiidv/arca-facturacion';
 
 const { importes, iva } = calcularTotales([{ neto: 1000, iva: IvaTipo.IVA_21 }]);
-// importes: { total: 1210, neto: 1000, iva: 210, exento: 0, noGravado: 0, tributos: 0 }
+// importes: { total: 1210, neto: 1000, iva: 210, exento: 0, noGravado: 0, tributos: 0,
+//   transparenciaFiscal: { ivaContenido: 210, otrosImpuestosNacionalesIndirectos: 0 } }
 // iva: [{ id: 5, baseImp: 1000, importe: 210 }]
 
 // Detalle listo para FECAESolicitar e intento para recuperarComprobante, sin red
@@ -506,10 +512,11 @@ cotización enviada, pasá `datos.ctz` a `urlQR`.
 
 - Funciones sin red: `armarComprobante`, `calcularTotales`, `resolverCbteTipo`, `requiereRecuperacion`,
   `intentoDesdeComprobante`, `coincideConIntento`, `facturaResultDesdeConsulta`, `generarUrlQR`,
-  `urlQRDesdeFactura`, `formatFechaHora`.
+  `urlQRDesdeFactura`, `formatFechaHora`, `transparenciaFiscal`, `checkIdentificacionConsumidorFinal`.
 - Enums: `CbteTipo`, `Concepto`, `DocTipo`, `CondicionIva`, `IvaTipo` (`IVA_RATES`), `Moneda`,
   `TributoTipo`, `TipoExpo`; `NOTA_CREDITO_MAP` y `NOTA_DEBITO_MAP` (comprobante original → NC/ND que lo asocia) y
   `CBTES_ASOCIABLES` (tipos que se pueden asociar a cada tipo, validación 10040).
+- Normativa: `TRIBUTOS_TRANSPARENCIA_FISCAL` (`[1, 4]`) y `MONTO_IDENTIFICACION_CONSUMIDOR_FINAL` (`10000000`).
 - Códigos: `WSFE_ERRORES_INTERNOS`, `WSFEX_ERRORES_INTERNOS`, `WSFE_ERRORES_AUTH`,
   `WSFEX_ERRORES_AUTH`, `WSFE_NUMERO_NO_CORRESPONDE` (10016), `WSFE_CAEA_NUMERO_NO_CORRESPONDE` (703).
 - Endpoints: `ENDPOINTS` (`{ wsfe, wsfex }`, cada uno `{ testing, production }`; las mismas claves
@@ -529,6 +536,29 @@ await wsfe.dummy(); // { appserver, dbserver, authserver }
 `060` euro, `012` real, `011` peso uruguayo, `033` peso chileno, `029` guaraní, `031` peso
 boliviano, `032` peso colombiano, `010` peso mexicano, `021` libra, `019` yen, `009` franco suizo,
 `018` dólar canadiense, `064` yuan.
+
+## Comprobante impreso
+
+El SDK autoriza el comprobante en ARCA; el ticket o PDF lo arma tu sistema. Lo que tiene que llevar
+está en la guía [Comprobante impreso: requisitos nacionales y por provincia](https://github.com/ramiidv/arca-sdks/blob/main/packages/facturacion/docs/comprobante-impreso.md). En corto:
+
+- **Nacional:** los datos del Anexo II de la RG 1415, el CAE y su vencimiento, el QR (`urlQR`) y la
+  condición frente al IVA del receptor (RG 5616).
+- **Transparencia fiscal (RG 5614/2024):** en los comprobantes a consumidor final, exento o
+  monotributista (en la práctica, clase B) van "IVA Contenido" y "Otros Impuestos Nacionales
+  Indirectos" bajo el título "Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)". Los
+  importes vienen en `importes.transparenciaFiscal` (salvo en clase C). "Otros" suma los tributos 1
+  (impuestos nacionales) y 4 (impuestos internos); si en tu caso corresponden otros, cambialos con
+  `tributosTransparenciaFiscal`. Para un comprobante armado o consultado por otra vía está la función
+  `transparenciaFiscal({ iva, tributos }, { tributosTransparenciaFiscal? })`.
+- **Consumidor final desde $10.000.000:** hay que identificarlo (RG 5700/2025). Con `docTipo` 99 y un
+  total en pesos igual o mayor, el SDK lanza `ArcaValidationError` antes de enviar, también en la API
+  raw. La excepción es la moneda extranjera sin cotización (`canMisMonExt: 'S'`): ahí no se puede
+  calcular el total en pesos y lo rechaza ARCA con el error 10015.
+- **Provincias:** varias piden leyendas propias, como el teléfono de defensa del consumidor (por
+  ejemplo, la Línea 148 en la provincia de Buenos Aires) o la alícuota de Ingresos Brutos a consumidor
+  final (CABA, Mendoza y Entre Ríos desde el 01/01/2027). La guía las detalla por jurisdicción. Conviene
+  que esas leyendas sean configurables por local, no fijas en el código.
 
 ## Manejo de errores
 

@@ -27,14 +27,20 @@ export {
   TipoComprobante,
   Condicion,
   MotivoAnulacion,
+  CONDICIONES_POR_REGIMEN,
   REGIMENES_CON_CONDICION,
+  TIPOS_CON_CAE,
   TIPOS_CON_CERTIFICADO_ORIGINAL,
+  TIPOS_CON_CERTIFICADO_ORIGINAL_OPCIONAL,
+  TIPOS_CON_COE,
 } from './constants.js';
 
 // Validación y serialización
 export {
   buildCertificadoRequest,
   buildAnulacionRequest,
+  buildConsultaPorNumero,
+  buildConsultaPorComprobante,
   formatSireDateTime,
   formatImporte,
 } from './validation.js';
@@ -49,6 +55,9 @@ export type {
   AnularCertificadoParams,
   CertificadoAnulacionRequest,
   CertificadoResult,
+  ConsultarCertificadosParams,
+  ConsultaPorComprobanteRequest,
+  CertificadoConsultado,
   SireHeaderInfo,
   SireServerStatus,
 } from './types.js';

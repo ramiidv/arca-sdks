@@ -76,7 +76,13 @@ export {
   CodigoCondicionIVA,
   UnidadMedidaEspecial,
   Moneda,
+  TRIBUTOS_TRANSPARENCIA_FISCAL,
+  MONTO_IDENTIFICACION_CONSUMIDOR_FINAL,
 } from './constants.js';
+
+// Transparencia fiscal (RG 5614)
+export { transparenciaFiscal } from './transparencia.js';
+export type { TransparenciaFiscal } from '@ramiidv/arca-common';
 
 // QR (RG 4892)
 export { urlQR } from './qr.js';

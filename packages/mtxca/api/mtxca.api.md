@@ -20,6 +20,7 @@ import { CallOptions } from '@ramiidv/arca-common';
 import { FileTicketStorage } from '@ramiidv/arca-common';
 import { LegacyTlsMode } from '@ramiidv/arca-common';
 import { MemoryTicketStorage } from '@ramiidv/arca-common';
+import { MONTO_IDENTIFICACION_CONSUMIDOR_FINAL } from '@ramiidv/arca-common';
 import { QR_URL } from '@ramiidv/arca-common';
 import { QROptions } from '@ramiidv/arca-common';
 import { ServerStatus } from '@ramiidv/arca-common';
@@ -29,6 +30,8 @@ import { ServiceErrorDetail } from '@ramiidv/arca-common';
 import { ServiceTransport } from '@ramiidv/arca-common';
 import { SoapServiceClient } from '@ramiidv/arca-common';
 import { TicketStorage } from '@ramiidv/arca-common';
+import { TransparenciaFiscal } from '@ramiidv/arca-common';
+import { TRIBUTOS_TRANSPARENCIA_FISCAL } from '@ramiidv/arca-common';
 import { ValidationErrorDetail } from '@ramiidv/arca-common';
 import { WsaaClient } from '@ramiidv/arca-common';
 import { WsaaClientConfig } from '@ramiidv/arca-common';
@@ -106,6 +109,7 @@ export interface ArcaMtxcaConfig extends ArcaSdkConfig {
         wsmtxca?: string;
         wsaa?: string;
     };
+    montoIdentificacionConsumidorFinal?: number;
     onEvento?: (evento: CodigoDescripcion, method: string) => void;
 }
 
@@ -216,6 +220,7 @@ export enum Concepto {
 export interface ContextoReglas {
     // (undocumented)
     cuitEmisor?: number | string;
+    montoIdentificacionConsumidorFinal?: number;
 }
 
 // @public
@@ -253,6 +258,8 @@ export enum Moneda {
     // (undocumented)
     PESOS = "PES"
 }
+
+export { MONTO_IDENTIFICACION_CONSUMIDOR_FINAL }
 
 // @public
 export const MTXCA_NAMESPACE = "http://impl.service.wsmtxca.afip.gov.ar/service/";
@@ -695,6 +702,18 @@ export { ServiceErrorDetail }
 export { ServiceTransport }
 
 export { TicketStorage }
+
+export { TransparenciaFiscal }
+
+// @public
+export function transparenciaFiscal(comprobante: {
+    subtotalesIVA?: readonly (Pick<MtxcaSubtotalIVA, 'importe'> & Partial<MtxcaSubtotalIVA>)[];
+    otrosTributos?: readonly (Pick<MtxcaOtroTributo, 'codigo' | 'importe'> & Partial<MtxcaOtroTributo>)[];
+}, opts?: {
+    tributosTransparenciaFiscal?: readonly number[];
+}): TransparenciaFiscal;
+
+export { TRIBUTOS_TRANSPARENCIA_FISCAL }
 
 // @public
 export enum UnidadMedidaEspecial {

@@ -1,6 +1,12 @@
-import { ArcaValidationError, formatDate, parseArcaDate } from '@ramiidv/arca-common';
+import {
+  ArcaValidationError,
+  alcanzaMontoIdentificacion,
+  errorMontoIdentificacion,
+  formatDate,
+  parseArcaDate,
+} from '@ramiidv/arca-common';
 import type { ValidationErrorDetail } from '@ramiidv/arca-common';
-import { ALICUOTAS_IVA, Moneda, UnidadMedidaEspecial } from './constants.js';
+import { ALICUOTAS_IVA, MONTO_IDENTIFICACION_CONSUMIDOR_FINAL, Moneda, UnidadMedidaEspecial } from './constants.js';
 import { roundDecimal, roundImporte } from './format.js';
 import type { FechaInput, MtxcaComprobanteBase, MtxcaItem } from './types.js';
 
@@ -186,6 +192,14 @@ type Codigos = (typeof CODIGOS)['cae' | 'caea'];
  */
 export interface ContextoReglas {
   cuitEmisor?: number | string;
+  /**
+   * Total en pesos desde el que un comprobante a consumidor final (sin
+   * `codigoTipoDocumento` o con 99) tiene que identificar al receptor. Solo lo
+   * usan las reglas de CAE (`validateComprobanteCAE`); las de CAEA no lo controlan.
+   * Default: `MONTO_IDENTIFICACION_CONSUMIDOR_FINAL` ($10.000.000, RG 5700/2025).
+   * `Infinity` desactiva el control.
+   */
+  montoIdentificacionConsumidorFinal?: number;
 }
 
 /**
@@ -215,6 +229,15 @@ function throwIfErrors(errors: ValidationErrorDetail[], what: string): void {
       errors[0].field,
     );
   }
+}
+
+/**
+ * Valida la opción `montoIdentificacionConsumidorFinal` de la config. Uso interno.
+ * @throws ArcaValidationError si no es un número > 0.
+ */
+export function checkTope(tope: unknown): void {
+  const invalido = errorMontoIdentificacion(tope);
+  if (invalido) throwIfErrors([invalido], 'config');
 }
 
 /**
@@ -312,6 +335,43 @@ function reglasComunes(
   reglasAsociados(c, codigos.notaAsociados, errors);
   reglasAsociadosFCE(c, codigos.asociados, ctx, errors);
   reglasDatosAdicionales(c, codigos.dato, errors);
+}
+
+/** Código de documento de un consumidor final sin identificar. */
+const DOC_CONSUMIDOR_FINAL = 99;
+
+/**
+ * Consumidor final sin identificar (sin `codigoTipoDocumento`, o con 99):
+ * total en pesos menor que `tope` (RG 1415, texto según la RG 5700/2025). En
+ * moneda extranjera se convierte con `cotizacionMoneda`; sin cotización no se
+ * controla. Solo en `autorizar` (CAE): un comprobante emitido con CAEA ya
+ * existe y se tiene que poder informar. Clase A y FCE no llegan a esta regla:
+ * ya exigen CUIT (128/129, 718/733).
+ */
+function reglaIdentificacionConsumidorFinal(
+  c: MtxcaComprobanteBase,
+  tope: number = MONTO_IDENTIFICACION_CONSUMIDOR_FINAL,
+  errors: ValidationErrorDetail[],
+): void {
+  const invalido = errorMontoIdentificacion(tope);
+  if (invalido) {
+    errors.push(invalido);
+    return;
+  }
+  if (RECEPTOR_CUIT.has(c.codigoTipoComprobante)) return;
+  const doc = c.codigoTipoDocumento ?? DOC_CONSUMIDOR_FINAL;
+  if (doc !== DOC_CONSUMIDOR_FINAL) return;
+  const cotizacion = c.codigoMoneda === Moneda.PESOS ? 1 : c.cotizacionMoneda;
+  if (cotizacion === undefined || typeof c.importeTotal !== 'number') return;
+  if (alcanzaMontoIdentificacion(c.importeTotal, cotizacion, tope)) {
+    errors.push({
+      field: 'codigoTipoDocumento',
+      message:
+        `el total en pesos (${roundImporte(c.importeTotal * cotizacion)}) alcanza el tope de ${tope} desde el que ` +
+        'hay que identificar al consumidor final con codigoTipoDocumento y numeroDocumento (RG 1415, texto según la RG 5700/2025)',
+      value: doc,
+    });
+  }
 }
 
 /** Clase A y FCE: receptor obligatorio (128 / 718) y con CUIT (129 / 733). */
@@ -705,6 +765,7 @@ export function reglasComprobanteCAE(
 
   // --- Comprobante -------------------------------------------------------
   reglasComunes(c, codigos, ctx, errors);
+  reglaIdentificacionConsumidorFinal(c, ctx.montoIdentificacionConsumidorFinal, errors);
 
   // 122-124 por concepto; en FCE, fechaVencimientoPago sigue 148/149.
   const servicios = c.codigoConcepto === 2 || c.codigoConcepto === 3;

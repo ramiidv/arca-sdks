@@ -16,6 +16,9 @@ export interface AccessTicket {
 }
 
 // @public
+export function alcanzaMontoIdentificacion(total: number, cotizacion: number, tope: number): boolean;
+
+// @public
 export function anySignal(...signals: Array<AbortSignal | undefined>): AbortSignal | undefined;
 
 // @public
@@ -407,6 +410,12 @@ export function ensureArray<T>(val: T | T[] | undefined | null): T[];
 export type EnvEndpoints = ServiceEndpoints;
 
 // @public
+export function errorMontoIdentificacion(tope: unknown): ValidationErrorDetail | undefined;
+
+// @public
+export function errorTributosTransparencia(ids: unknown): ValidationErrorDetail | undefined;
+
+// @public
 export function extractMethodResult(parsed: Record<string, unknown>, method: string, options?: ExtractMethodResultOptions): Record<string, unknown>;
 
 // @public
@@ -470,6 +479,9 @@ export class MemoryTicketStorage implements TicketStorage {
     // (undocumented)
     set(key: string, ticket: AccessTicket): Promise<void>;
 }
+
+// @public
+export const MONTO_IDENTIFICACION_CONSUMIDOR_FINAL = 10000000;
 
 // @public
 export function normalizeAccessTicket(raw: unknown): AccessTicket | null;
@@ -676,6 +688,12 @@ export interface SoapServiceClientConfig extends ServiceClientConfig {
 export function statusOf<K extends string>(checks: Record<K, () => Promise<ServerStatus>>): Promise<Record<K, ServiceStatus>>;
 
 // @public
+export function sumarTransparenciaFiscal(ivas: readonly number[], tributos: readonly {
+    codigo?: number;
+    importe: number;
+}[], codigos?: readonly number[]): TransparenciaFiscal;
+
+// @public
 export interface TicketStorage {
     // (undocumented)
     delete?(key: string): Promise<void>;
@@ -690,7 +708,16 @@ export interface TicketStorageGetOptions {
 }
 
 // @public
+export interface TransparenciaFiscal {
+    ivaContenido: number;
+    otrosImpuestosNacionalesIndirectos: number;
+}
+
+// @public
 export function transportOptions(config: Pick<ArcaBaseConfig, 'timeout' | 'retries' | 'retryDelayMs' | 'onEvent' | 'fetch' | 'legacyTls' | 'maxResponseBytes'>, onEvent?: (event: ArcaEvent) => void): ServiceTransport;
+
+// @public
+export const TRIBUTOS_TRANSPARENCIA_FISCAL: readonly number[];
 
 // @public
 export function validateCBU(cbu: string): string;

@@ -1,6 +1,6 @@
 // Re-export from common
 export type { AccessTicket, ArcaEvent, TicketStorage, CallOptions, LegacyTlsMode } from '@ramiidv/arca-common';
-import type { ArcaSdkConfig } from '@ramiidv/arca-common';
+import type { ArcaSdkConfig, TransparenciaFiscal } from '@ramiidv/arca-common';
 
 // ============================================================
 // Configuración
@@ -38,6 +38,21 @@ export interface ArcaConfig extends ArcaSdkConfig {
     wsfe?: string;
     wsfex?: string;
   };
+  /**
+   * Total en pesos desde el que un comprobante con `docTipo` 99 (consumidor
+   * final sin identificar) se rechaza localmente con `ArcaValidationError`.
+   * Default: `MONTO_IDENTIFICACION_CONSUMIDOR_FINAL` ($10.000.000, RG 5700/2025).
+   * `Infinity` desactiva el control. Rige también en la API raw (`crearFactura`,
+   * `registrarCAEA`). En moneda extranjera sin cotización (`canMisMonExt` "S")
+   * no se controla localmente: ahí lo rechaza ARCA con el error 10015.
+   */
+  montoIdentificacionConsumidorFinal?: number;
+  /**
+   * Tributos (`TributoTipo`) que se suman en `importes.transparenciaFiscal.otrosImpuestosNacionalesIndirectos`.
+   * Default: `TRIBUTOS_TRANSPARENCIA_FISCAL` (1 y 4). Una lista vacía deja
+   * "otros" en 0.
+   */
+  tributosTransparenciaFiscal?: readonly number[];
 }
 
 // ============================================================
@@ -963,7 +978,16 @@ export interface Importes {
   tributos: number;
   /** Descuento global aplicado (IVA incluido). No disponible en comprobantes recuperados. */
   descuento?: number;
+  /**
+   * Importes del "Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)"
+   * que van en el comprobante impreso (RG 5614/2024). No viene en los
+   * comprobantes clase C. Ver `transparenciaFiscal`.
+   */
+  transparenciaFiscal?: TransparenciaFiscal;
 }
+
+/** Importes de la RG 5614/2024 para el comprobante impreso. Ver `transparenciaFiscal`. */
+export type { TransparenciaFiscal } from '@ramiidv/arca-common';
 
 /**
  * Comprobante **autorizado** por ARCA (`facturar`, `notaCredito`,

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { validateFacturarOpts, validateFacturarExpoOpts, validateInvoiceRequest } from '../src/validation.js';
 import { IvaTipo, CbteTipo, DocTipo, CondicionIva, TributoTipo } from '../src/constants.js';
 
@@ -270,6 +270,14 @@ describe('validateInvoiceRequest (raw)', () => {
 });
 
 describe('validateFacturarOpts: vtoPago y FCE MiPyME', () => {
+  // Las fechas de estos casos son de octubre/noviembre de 2026: se fija el reloj.
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-10-30T12:00:00-03:00'), toFake: ['Date'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   const CUIT_RECEPTOR = 30712345671;
   const fce = {
     ptoVta: 1,
@@ -355,6 +363,14 @@ describe('validateFacturarOpts: vtoPago y FCE MiPyME', () => {
 });
 
 describe('validateFacturarOpts: opcionales FCE MiPyME (10165-10173, 10214-10216)', () => {
+  // Las fechas de estos casos son de octubre/noviembre de 2026: se fija el reloj.
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-10-30T12:00:00-03:00'), toFake: ['Date'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   const CBU = { id: '2101', valor: '0110599500000041817221' };
   const SCA = { id: '27', valor: 'SCA' };
   const factura = {

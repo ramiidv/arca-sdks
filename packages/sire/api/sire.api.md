@@ -49,6 +49,8 @@ export class ArcaSire extends ArcaSdkBase<'sire'> {
     constructor(config: ArcaSireConfig);
     anularCertificado(params: AnularCertificadoParams, opts?: CallOptions): Promise<CertificadoResult>;
     readonly client: SireClient;
+    consultarCertificado(numeroCertificado: string, opts?: CallOptions): Promise<CertificadoConsultado | null>;
+    consultarCertificados(params: ConsultarCertificadosParams, opts?: CallOptions): Promise<CertificadoConsultado[]>;
     emitirCertificado(params: EmitirCertificadoParams, opts?: CallOptions): Promise<CertificadoResult>;
     status(opts?: CallOptions): Promise<SireServerStatus>;
 }
@@ -89,6 +91,12 @@ export function buildAnulacionRequest(params: AnularCertificadoParams): Certific
 // @public
 export function buildCertificadoRequest(params: EmitirCertificadoParams): CertificadoRequest;
 
+// @public
+export function buildConsultaPorComprobante(params: ConsultarCertificadosParams): ConsultaPorComprobanteRequest;
+
+// @public
+export function buildConsultaPorNumero(numeroCertificado: string): string;
+
 export { CallOptions }
 
 // @public
@@ -103,6 +111,66 @@ export interface CertificadoAnulacionRequest {
     numeroCertificado: string;
     // (undocumented)
     version: number;
+}
+
+// @public
+export interface CertificadoConsultado {
+    // (undocumented)
+    cae?: string;
+    // (undocumented)
+    codigoTrazabilidad?: string;
+    // (undocumented)
+    coe?: string;
+    // (undocumented)
+    coeOriginal?: string;
+    // (undocumented)
+    condicion?: number;
+    cuitAgenteRetencion?: string;
+    cuitRetenido?: string;
+    estado?: string;
+    // (undocumented)
+    fechaComprobante?: string;
+    fechaConsulta?: string;
+    // (undocumented)
+    fechaPublicacion?: string;
+    // (undocumented)
+    fechaRetencion?: string;
+    // (undocumented)
+    fechaRetencionCertificadoOriginal?: string;
+    formulario?: string;
+    // (undocumented)
+    importeBaseCalculo?: number;
+    // (undocumented)
+    importeCertificadoOriginal?: number;
+    // (undocumented)
+    importeComprobante?: number;
+    // (undocumented)
+    importeRetencion?: number;
+    // (undocumented)
+    imposibilidadRetencion?: boolean;
+    // (undocumented)
+    impuesto?: number;
+    // (undocumented)
+    motivoAnulacion?: number;
+    // (undocumented)
+    motivoEmisionNotaCredito?: string;
+    // (undocumented)
+    motivoNoRetencion?: string;
+    numeroCertificado?: string;
+    // (undocumented)
+    numeroCertificadoOriginal?: string;
+    // (undocumented)
+    numeroComprobante?: string;
+    // (undocumented)
+    porcentajeExclusion?: number;
+    // (undocumented)
+    regimen?: number;
+    // (undocumented)
+    regimenExclusion?: boolean;
+    // (undocumented)
+    tipoComprobante?: number;
+    // (undocumented)
+    version?: number;
 }
 
 // @public
@@ -170,7 +238,28 @@ export enum Condicion {
     // (undocumented)
     INSCRIPTO = 1,
     // (undocumented)
+    NO_CATEGORIZADO = 3,
+    // (undocumented)
     NO_INSCRIPTO = 2
+}
+
+// @public (undocumented)
+export const CONDICIONES_POR_REGIMEN: Readonly<Record<number, readonly Condicion[]>>;
+
+// @public
+export interface ConsultaPorComprobanteRequest {
+    // (undocumented)
+    numeroComprobante: string;
+    periodo: string;
+    // (undocumented)
+    tipoComprobante: number;
+}
+
+// @public
+export interface ConsultarCertificadosParams {
+    numeroComprobante: string;
+    periodo: number | string;
+    tipoComprobante: TipoComprobante | number;
 }
 
 // @public
@@ -256,6 +345,8 @@ export const SIRE_VERSION = 100;
 export class SireClient extends SoapServiceClient {
     constructor(config: SireClientConfig);
     anular(auth: WsAuth, cuitAgente: number, certificadoAnulacion: CertificadoAnulacionRequest, opts?: CallOptions): Promise<CertificadoResult>;
+    consultarPorComprobante(auth: WsAuth, cuitAgente: number, params: ConsultaPorComprobanteRequest, opts?: CallOptions): Promise<CertificadoConsultado[]>;
+    consultarPorNumero(auth: WsAuth, cuitAgente: number, numeroCertificado: string, opts?: CallOptions): Promise<CertificadoConsultado | null>;
     dummy(opts?: CallOptions): Promise<SireServerStatus>;
     emitir(auth: WsAuth, cuitAgente: number, certificado: CertificadoRequest, opts?: CallOptions): Promise<CertificadoResult>;
 }
@@ -284,22 +375,55 @@ export { TicketStorage }
 
 // @public
 export enum TipoComprobante {
+    CVLP_A_PECUARIO = 27,
+    CVLP_A_PECUARIO_AJUSTE_NEGATIVO = 28,
+    CVLP_B_AVICOLA = 49,
+    CVLP_B_AVICOLA_AJUSTE_NEGATIVO = 50,
+    CVLP_B_PECUARIO = 29,
+    CVLP_B_PECUARIO_AJUSTE_NEGATIVO = 30,
     ESCRITURA_PUBLICA = 9,
     FACTURA = 1,
     FACTURA_16_DIGITOS = 11,
+    LIQUIDACION_CANA_AZUCAR_A = 47,
+    LIQUIDACION_CANA_AZUCAR_A_AJUSTE_NEGATIVO = 48,
+    LIQUIDACION_COMPRA_A_PECUARIO = 31,
+    LIQUIDACION_COMPRA_A_PECUARIO_AJUSTE_NEGATIVO = 32,
+    LIQUIDACION_COMPRA_DIRECTA_A_PECUARIO = 35,
+    LIQUIDACION_COMPRA_DIRECTA_A_PECUARIO_AJUSTE_NEGATIVO = 36,
+    LIQUIDACION_COMPRA_DIRECTA_B_AVICOLA = 53,
+    LIQUIDACION_COMPRA_DIRECTA_B_AVICOLA_AJUSTE_NEGATIVO = 54,
+    LIQUIDACION_COMPRA_DIRECTA_B_PECUARIO = 37,
+    LIQUIDACION_COMPRA_DIRECTA_B_PECUARIO_AJUSTE_NEGATIVO = 38,
+    LIQUIDACION_CRIANZA_POLLOS_B = 57,
+    LIQUIDACION_CRIANZA_POLLOS_B_AJUSTE_NEGATIVO = 58,
+    LIQUIDACION_PRIMARIA_GRANOS = 45,
+    LIQUIDACION_PRIMARIA_GRANOS_AJUSTE_NEGATIVO = 46,
+    LIQUIDACION_SECUNDARIA_GRANOS = 63,
     LIQUIDACION_SERVICIOS_PUBLICOS_A = 17,
     LIQUIDACION_SERVICIOS_PUBLICOS_A_NEGATIVA = 19,
     LIQUIDACION_SERVICIOS_PUBLICOS_B = 18,
     LIQUIDACION_SERVICIOS_PUBLICOS_B_NEGATIVA = 20,
+    LIQUIDACION_UNICA_COMERCIAL_IMPOSITIVA = 64,
     NOTA_CREDITO = 3,
+    NOTA_CREDITO_LIQUIDACION_UNICA = 65,
     NOTA_DEBITO = 4,
+    NOTA_DEBITO_LIQUIDACION_UNICA = 66,
     ORDEN_DE_PAGO = 6,
     OTRO_COMPROBANTE = 5,
     RECIBO = 2
 }
 
 // @public
+export const TIPOS_CON_CAE: readonly number[];
+
+// @public
 export const TIPOS_CON_CERTIFICADO_ORIGINAL: readonly number[];
+
+// @public
+export const TIPOS_CON_CERTIFICADO_ORIGINAL_OPCIONAL: readonly number[];
+
+// @public
+export const TIPOS_CON_COE: readonly number[];
 
 export { ValidationErrorDetail }
 

@@ -1,7 +1,7 @@
 {
   "name": "@ramiidv/arca-sire",
   "version": "0.7.4",
-  "description": "TypeScript SDK para el web service SIRE de ARCA (ex AFIP): emisión y anulación de certificados de retención electrónicos de IVA (C2005)",
+  "description": "TypeScript SDK para el web service SIRE de ARCA (ex AFIP): emisión, anulación y consulta de certificados de retención electrónicos de IVA (C2005)",
   "author": "ramiidv",
   "license": "MIT",
   "type": "module",

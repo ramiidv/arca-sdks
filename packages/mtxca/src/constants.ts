@@ -117,3 +117,12 @@ export enum Moneda {
   DOLARES = 'DOL',
   EUROS = '060',
 }
+
+// ---------------------------------------------------------------------------
+// Normativa del comprobante
+// ---------------------------------------------------------------------------
+
+// `TRIBUTOS_TRANSPARENCIA_FISCAL` (códigos 1 y 4, RG 5614/2024) y
+// `MONTO_IDENTIFICACION_CONSUMIDOR_FINAL` ($10.000.000, RG 1415 texto según la
+// RG 5700/2025) son los de `@ramiidv/arca-common`, compartidos con facturación.
+export { MONTO_IDENTIFICACION_CONSUMIDOR_FINAL, TRIBUTOS_TRANSPARENCIA_FISCAL } from '@ramiidv/arca-common';
