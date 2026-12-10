@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.6
+
+### Patch Changes
+
+- Updated dependencies [58d40a3]
+- Updated dependencies [d883b4a]
+  - @ramiidv/arca-common@0.11.0
+
 ## 0.8.5
 
 ### Patch Changes
