@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.0
+
+### Minor Changes
+
+- d883b4a: Helpers de normativa compartidos por los paquetes de facturación: `MONTO_IDENTIFICACION_CONSUMIDOR_FINAL` (RG 1415, texto según la RG 5700/2025), `TRIBUTOS_TRANSPARENCIA_FISCAL` y el tipo `TransparenciaFiscal` (RG 5614/2024), `alcanzaMontoIdentificacion(total, cotizacion, tope)` (compara en enteros, sin errores de punto flotante), `sumarTransparenciaFiscal(ivas, tributos, codigos?)`, y `errorMontoIdentificacion` / `errorTributosTransparencia` para validar las opciones.
+
+### Patch Changes
+
+- 58d40a3: Actualiza `fast-xml-parser` a ^5.12.1 y `node-forge` a ^1.4.4.
+
 ## 0.10.2
 
 ### Patch Changes

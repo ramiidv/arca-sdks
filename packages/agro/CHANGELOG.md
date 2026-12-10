@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.1
+
+### Patch Changes
+
+- dbdad4f: WSCPE: `transporte.tarifa` admite hasta 9.999.999,99 (tipo `Tarifa` del manual v2.2.2). Antes el SDK rechazaba localmente una tarifa mayor a 99.999,99 que ARCA acepta.
+- Updated dependencies [58d40a3]
+- Updated dependencies [d883b4a]
+  - @ramiidv/arca-common@0.11.0
+
 ## 0.9.0
 
 ### Minor Changes
