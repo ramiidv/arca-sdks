@@ -65,15 +65,18 @@ export interface EmitirCertificadoParams {
   regimen: number;
   /** Fecha de la retención: a partir del 01/12/2019 (fecha calendario de Argentina; se valida). */
   fechaRetencion: FechaHora;
-  /** Condición del sujeto retenido. Obligatoria para los regímenes de `REGIMENES_CON_CONDICION` (831). */
+  /**
+   * Condición del sujeto retenido (tabla CONDICION). Obligatoria para los regímenes de
+   * `CONDICIONES_POR_REGIMEN`, con una de las condiciones que admite el régimen.
+   */
   condicion?: Condicion | number;
   /** `false`: retención efectuada. `true`: retención no efectuada. */
   imposibilidadRetencion: boolean;
   /** Motivo (hasta 30 caracteres). Obligatorio si `imposibilidadRetencion` es `true`. */
   motivoNoRetencion?: string;
-  /** Importe de la retención (11 enteros, 2 decimales). */
+  /** Importe de la retención (13 enteros, 2 decimales). */
   importeRetencion: number;
-  /** Importe sobre el cual se calcula la retención (11 enteros, 2 decimales). */
+  /** Importe sobre el cual se calcula la retención (13 enteros, 2 decimales). */
   importeBaseCalculo: number;
   /** `true` si el régimen está excluido (certificado de exclusión). */
   regimenExclusion: boolean;
@@ -84,30 +87,35 @@ export interface EmitirCertificadoParams {
   /** Tipo de comprobante (tabla TIPO_COMPROBANTE). */
   tipoComprobante: TipoComprobante | number;
   /**
-   * Fecha del comprobante: menor o igual a `fechaRetencion`; en los tipos 3, 19 y 20 debe
-   * ser igual a `fechaRetencion`.
+   * Fecha del comprobante: menor o igual a `fechaRetencion`; en los tipos 3, 19, 20, 28,
+   * 30, 32, 36, 38, 45, 46, 48, 50, 54, 58 y 65 debe ser igual a `fechaRetencion`.
    * Se valida comparando fechas calendario de Argentina (la hora no se tiene en cuenta).
    */
   fechaComprobante: FechaHora;
   /**
    * Número del comprobante, con el formato del tipo (ej: `"00003-00008497"`).
-   * Obligatorio para todos los tipos de la tabla TIPO_COMPROBANTE. Para los tipos
-   * 5, 6, 9 y 11 (`X(n)`, "caracteres alfanuméricos") se admiten solo letras y dígitos.
+   * Obligatorio en todos los tipos salvo las liquidaciones de granos (45, 46 y 63), que
+   * van con `coe` y no llevan número. Para los tipos 5, 6, 9 y 11 (`X(n)`, "caracteres
+   * alfanuméricos") se admiten letras, dígitos y los separadores `-` `/` `.`.
    */
   numeroComprobante?: string;
   /**
-   * COE (hasta 12 caracteres). El manual dice "completar con espacios hasta que se
-   * incorporen los regímenes", pero como es opcional, sin valor se omite el tag
-   * (manual 5.1, punto 5): no lo envíes con espacios (el SDK lo rechaza).
+   * COE de la liquidación de granos: obligatorio en los tipos 45, 46 y 63 y no
+   * corresponde en el resto. 12 dígitos que empiezan con 3301 o 3302 (en el 63,
+   * también 331).
    */
   coe?: string;
-  /** COE original (hasta 12 caracteres). Igual que `coe`: si no corresponde, omitirlo. */
+  /**
+   * COE original (12 dígitos que empiezan con 3301 o 3302): obligatorio en el tipo 46,
+   * opcional en el 45 (de ajuste) y no corresponde en el resto.
+   */
   coeOriginal?: string;
-  /** CAE (hasta 14 caracteres). Igual que `coe`: si no corresponde, omitirlo. */
+  /** CAE (14 dígitos): obligatorio en los tipos de `TIPOS_CON_CAE` y no corresponde en el resto. */
   cae?: string;
   /**
-   * Importe del comprobante (11 enteros, 2 decimales). Puede ser negativo solo en los
-   * tipos 19 y 20 (liquidaciones "con valor negativo"); en el resto debe ser ≥ 0.
+   * Importe del comprobante (13 enteros, 2 decimales). Puede ser negativo solo en los
+   * tipos "con valor negativo" (19, 20) o "de ajustes negativos" (28, 30, 32, 36, 38, 46,
+   * 48, 50, 54, 58); en el resto debe ser ≥ 0.
    */
   importeComprobante: number;
   /** Motivo de la nota de crédito (hasta 30 caracteres). Obligatorio solo para `tipoComprobante` 3. */
@@ -118,11 +126,15 @@ export interface EmitirCertificadoParams {
    * 33, 34, 50, 51, 55). Los prefijos que ARCA asigna a las CDI no están publicados.
    */
   cuitRetenido: string | number;
-  /** Número del certificado que origina la nota de crédito (hasta 25). Obligatorio solo para tipos 3, 19 y 20. */
+  /**
+   * Número del certificado que origina la nota de crédito o el ajuste (hasta 25).
+   * Obligatorio en los tipos de `TIPOS_CON_CERTIFICADO_ORIGINAL`; opcional en el 45 (si
+   * es de ajuste, van los tres datos del certificado original); no corresponde en el resto.
+   */
   numeroCertificadoOriginal?: string;
-  /** Fecha de retención del certificado original. Obligatoria solo para tipos 3, 19 y 20. */
+  /** Fecha de retención del certificado original. Igual que `numeroCertificadoOriginal`. */
   fechaRetencionCertificadoOriginal?: FechaHora;
-  /** Importe del certificado original. Obligatorio solo para tipos 3, 19 y 20. */
+  /** Importe del certificado original. Igual que `numeroCertificadoOriginal`. */
   importeCertificadoOriginal?: number;
 }
 
@@ -197,4 +209,62 @@ export interface CertificadoResult {
   certificadoNro: string;
   /** Código que se pide junto con el número en el micrositio SIRE para imprimir el certificado. */
   codigoSeguridad: string;
+}
+
+// ---------------------------------------------------------------------------
+// Consultas
+// ---------------------------------------------------------------------------
+
+/** Datos para buscar los certificados de un comprobante (`consultarCertificadoPorComprobante`, manual 3.5). */
+export interface ConsultarCertificadosParams {
+  /** Período fiscal `AAAAMM` (ej: `202611`). */
+  periodo: number | string;
+  /** Tipo del comprobante respaldatorio (tabla TIPO_COMPROBANTE). */
+  tipoComprobante: TipoComprobante | number;
+  /** Número del comprobante, tal como se informó al emitir (ej: `"00003-00008497"`). */
+  numeroComprobante: string;
+}
+
+/**
+ * Certificado devuelto por las consultas (manual 3.4.2 y 3.5.2). Todos los
+ * campos son opcionales: ARCA devuelve los que tiene cargados.
+ */
+export interface CertificadoConsultado {
+  /** Número del certificado (25 dígitos). */
+  numeroCertificado?: string;
+  /** Formulario (`"2005"`). */
+  formulario?: string;
+  version?: number;
+  /** CUIT del agente de retención. */
+  cuitAgenteRetencion?: string;
+  codigoTrazabilidad?: string;
+  /** Estado del certificado (ej: `"EMITIDO"`). */
+  estado?: string;
+  /** Fecha y hora de la consulta. */
+  fechaConsulta?: string;
+  impuesto?: number;
+  regimen?: number;
+  fechaRetencion?: string;
+  condicion?: number;
+  imposibilidadRetencion?: boolean;
+  motivoNoRetencion?: string;
+  importeRetencion?: number;
+  importeBaseCalculo?: number;
+  regimenExclusion?: boolean;
+  porcentajeExclusion?: number;
+  fechaPublicacion?: string;
+  tipoComprobante?: number;
+  fechaComprobante?: string;
+  numeroComprobante?: string;
+  coe?: string;
+  coeOriginal?: string;
+  cae?: string;
+  importeComprobante?: number;
+  motivoEmisionNotaCredito?: string;
+  /** CUIT/CUIL/CDI del sujeto retenido. */
+  cuitRetenido?: string;
+  numeroCertificadoOriginal?: string;
+  fechaRetencionCertificadoOriginal?: string;
+  importeCertificadoOriginal?: number;
+  motivoAnulacion?: number;
 }

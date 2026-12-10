@@ -2,19 +2,26 @@ import { ArcaSdkBase } from '@ramiidv/arca-common';
 import type { CallOptions } from '@ramiidv/arca-common';
 import { ENDPOINTS, SIRE_SERVICE_ID } from './constants.js';
 import { SireClient } from './sire-client.js';
-import { buildAnulacionRequest, buildCertificadoRequest } from './validation.js';
+import {
+  buildAnulacionRequest,
+  buildCertificadoRequest,
+  buildConsultaPorComprobante,
+  buildConsultaPorNumero,
+} from './validation.js';
 import type {
   AnularCertificadoParams,
   ArcaSireConfig,
+  CertificadoConsultado,
   CertificadoResult,
+  ConsultarCertificadosParams,
   EmitirCertificadoParams,
   SireServerStatus,
   WsAuth,
 } from './types.js';
 
 /**
- * SDK del web service SIRE de ARCA para emitir y anular certificados de
- * retención electrónicos de IVA (formulario C2005, RG 4523/2019).
+ * SDK del web service SIRE de ARCA para emitir, anular y consultar certificados
+ * de retención electrónicos de IVA (formulario C2005, RG 4523/2019).
  *
  * Autentica con WSAA (servicio `sire-ws`), valida los datos localmente y
  * serializa el request según el XSD oficial.
@@ -84,6 +91,37 @@ export class ArcaSire extends ArcaSdkBase<'sire'> {
     const certificadoAnulacion = buildAnulacionRequest(params);
     const auth = await this.auth(opts);
     return this.client.anular(auth, this.cuitAgente, certificadoAnulacion, this.callOptions(opts));
+  }
+
+  /**
+   * Consulta un certificado por su número de 25 dígitos (el `certificadoNro`
+   * que devolvió `emitirCertificado`). Devuelve `null` si ARCA responde que no
+   * consta. Es una consulta: se puede reintentar.
+   *
+   * @throws ArcaValidationError si el número no tiene 25 dígitos.
+   * @throws ArcaServiceError si ARCA rechaza la consulta (ej: CUIT sin acceso).
+   */
+  async consultarCertificado(numeroCertificado: string, opts?: CallOptions): Promise<CertificadoConsultado | null> {
+    const numero = buildConsultaPorNumero(numeroCertificado);
+    const auth = await this.auth(opts);
+    return this.client.consultarPorNumero(auth, this.cuitAgente, numero, this.callOptions(opts));
+  }
+
+  /**
+   * Certificados emitidos por el agente para un comprobante en un período
+   * fiscal (`AAAAMM`). `[]` si no hay ninguno. Sirve para saber si una emisión
+   * con resultado incierto quedó registrada (ver README, "Resultado incierto").
+   *
+   * @throws ArcaValidationError si los datos son inválidos.
+   * @throws ArcaServiceError si ARCA rechaza la consulta.
+   */
+  async consultarCertificados(
+    params: ConsultarCertificadosParams,
+    opts?: CallOptions,
+  ): Promise<CertificadoConsultado[]> {
+    const consulta = buildConsultaPorComprobante(params);
+    const auth = await this.auth(opts);
+    return this.client.consultarPorComprobante(auth, this.cuitAgente, consulta, this.callOptions(opts));
   }
 
   /**

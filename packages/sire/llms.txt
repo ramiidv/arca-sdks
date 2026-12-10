@@ -1,6 +1,6 @@
 # @ramiidv/arca-sire
 
-> TypeScript SDK para el web service SIRE de ARCA (ex AFIP): emite y anula certificados de retención electrónicos de IVA (formulario C2005, RG 4523/2019). Autenticación WSAA automática (servicio "sire-ws"). Node >= 22.12. Solo ESM; también funciona desde CommonJS porque Node >= 22.12 permite cargar módulos ESM con `require()`.
+> TypeScript SDK para el web service SIRE de ARCA (ex AFIP): emite, anula y consulta certificados de retención electrónicos de IVA (formulario C2005, RG 4523/2019). Autenticación WSAA automática (servicio "sire-ws"). Node >= 22.12. Solo ESM; también funciona desde CommonJS porque Node >= 22.12 permite cargar módulos ESM con `require()`.
 
 ## Instalación
 
@@ -10,13 +10,17 @@ npm install @ramiidv/arca-sire
 
 Node >= 22.12. Solo ESM; desde CommonJS se carga con `require()` (Node >= 22.12 permite cargar módulos ESM con `require()`). Depende de `@ramiidv/arca-common` (WSAA, transporte SOAP, validadores). Certificado de ARCA asociado al web service SIRE (servicio WSAA `sire-ws`) para la CUIT del agente de retención.
 
-## Operaciones (WSDL oficial: solo existen estas tres)
+## Operaciones (WSDL oficial: solo existen estas cinco)
 
 - `emitirCertificado(params, opts?)` → operación `emitir`. Devuelve `{ certificadoNro: string, codigoSeguridad: string }`.
 - `anularCertificado({ numeroCertificado, motivoAnulacion, codigoTrazabilidad? }, opts?)` → operación `anular`. Devuelve el certificado de anulación `{ certificadoNro, codigoSeguridad }`.
+- `consultarCertificado(numeroCertificado, opts?)` → operación `consultarCertificadoPorNumero` (número de 25 dígitos). Devuelve `CertificadoConsultado | null` (null solo si ARCA responde "No consta en nuestras bases el Certificado informado"; otro rechazo → ArcaServiceError).
+- `consultarCertificados({ periodo, tipoComprobante, numeroComprobante }, opts?)` → operación `consultarCertificadoPorComprobante` (periodo AAAAMM, número o texto). Devuelve `CertificadoConsultado[]` ([] si no hay). En los tipos 45, 46 y 63 (van con coe, sin numeroComprobante) el manual no dice qué número usar: preferí consultarCertificado o el micrositio.
 - `status(opts?)` → operación `dummy`. Devuelve `{ appserver, dbserver, authserver }` ("OK") y `headerInfo?: { ambiente, fecha, vCore, v2005 }` (ej: ambiente "homologacion - 207"; sirve para detectar el entorno equivocado).
 
-No hay operaciones de consulta de certificados ni de tablas. No inventes métodos como consultarRetenciones, registrarRetencion o consultarRegimenes: no existen.
+CertificadoConsultado: campos del certificado (los de emitirCertificado) más numeroCertificado, formulario, version, cuitAgenteRetencion, estado, fechaConsulta; todos opcionales. Fechas y CUIT como texto, importes como number, booleanos como boolean. Las consultas se reintentan ante errores de transporte; un rechazo de ARCA lanza ArcaServiceError y un problema de token/sign ArcaAuthError.
+
+No hay operaciones de consulta de tablas. No inventes métodos como consultarRetenciones, registrarRetencion o consultarRegimenes: no existen.
 
 ## Configuración
 
@@ -36,21 +40,21 @@ const sire = new ArcaSire({
 });
 ```
 
-Endpoints: homologación https://ws-aplicativos-reca.homo.afip.gob.ar/sire/ws/v1/c2005/2005 ; producción https://ws-aplicativos-reca.afip.gob.ar/sire/ws/v1/c2005/2005 (los hosts afip.gob.ar del WSDL). El manual v1.0.3 publica ws-aplicativos-reca.homo.arca.gob.ar / ws-aplicativos-reca.arca.gob.ar, que sirven el mismo WSDL; el de producción presenta un certificado TLS de *.afip.gob.ar, así que la validación TLS falla. Se sobrescriben con endpoints: { sire: '<url>' }. Namespace: http://www.afip.gob.ar/sire/c2005/ (elementos hijos sin namespace).
+Endpoints: homologación https://ws-aplicativos-reca.homo.afip.gob.ar/sire/ws/v1/c2005/2005 ; producción https://ws-aplicativos-reca.afip.gob.ar/sire/ws/v1/c2005/2005 (los hosts afip.gob.ar del WSDL). El manual v1.0.5 publica los mismos hosts afip.gob.ar. Los equivalentes ws-aplicativos-reca.homo.arca.gob.ar / ws-aplicativos-reca.arca.gob.ar sirven el mismo WSDL; el de producción presenta un certificado TLS de *.afip.gob.ar, así que la validación TLS falla. Se sobrescriben con endpoints: { sire: '<url>' }. Namespace: http://www.afip.gob.ar/sire/c2005/ (elementos hijos sin namespace).
 
 ## emitirCertificado: campos
 
 version (100) e impuesto (216) los completa el SDK. motivoAnulacion NO se envía en emitir.
 
-Obligatorios: regimen (int, ej 831), fechaRetencion (FechaHora), imposibilidadRetencion (boolean), importeRetencion, importeBaseCalculo (number), regimenExclusion (boolean), tipoComprobante (TipoComprobante), fechaComprobante (FechaHora), numeroComprobante (string; "99999-99999999" para tipos 1-4 y 17-20, hasta 16 caracteres (letras, dígitos, - / .) para 5/9/11, hasta 12 para 6), importeComprobante (number), cuitRetenido (CUIT/CUIL/CDI, dígito verificador y prefijo de validateCuit: 20, 23, 24, 27, 30, 33, 34, 50, 51, 55).
+Obligatorios: regimen (int, ej 831), fechaRetencion (FechaHora), imposibilidadRetencion (boolean), importeRetencion, importeBaseCalculo (number), regimenExclusion (boolean), tipoComprobante (TipoComprobante), fechaComprobante (FechaHora), numeroComprobante (string, salvo tipos 45, 46 y 63 que van con coe; "99999-99999999" para tipos 1-4, 17-20 y los de TIPOS_CON_CAE, hasta 16 caracteres (letras, dígitos, - / .) para 5/9/11, hasta 12 para 6), importeComprobante (number), cuitRetenido (CUIT/CUIL/CDI, dígito verificador y prefijo de validateCuit: 20, 23, 24, 27, 30, 33, 34, 50, 51, 55).
 
-Condicionales: condicion (1 inscripto, 2 no inscripto) obligatoria para régimen 831; motivoNoRetencion (≤30) si imposibilidadRetencion=true; porcentajeExclusion (50 o 100) y fechaPublicacion si regimenExclusion=true; motivoEmisionNotaCredito (≤30) solo y obligatorio para tipo 3; numeroCertificadoOriginal (≤25), fechaRetencionCertificadoOriginal, importeCertificadoOriginal solo y obligatorios para tipos 3, 19, 20.
+Condicionales: condicion (1 inscripto, 2 no inscripto, 3 no categorizado) obligatoria en los regímenes de CONDICIONES_POR_REGIMEN y limitada a las condiciones que admite cada uno; motivoNoRetencion (≤30) si imposibilidadRetencion=true; porcentajeExclusion (50 o 100) y fechaPublicacion si regimenExclusion=true; motivoEmisionNotaCredito (≤30) solo y obligatorio para tipo 3; numeroCertificadoOriginal (≤25), fechaRetencionCertificadoOriginal, importeCertificadoOriginal van juntos: obligatorios en TIPOS_CON_CERTIFICADO_ORIGINAL (3, 19, 20, ajustes negativos, 65, 66), opcionales en el 45, prohibidos en el resto; coe (12 dígitos, empieza con 3301/3302; en el 63 también 331) obligatorio en los tipos 45, 46 y 63 y prohibido en el resto; coeOriginal obligatorio en el 46, opcional en el 45, prohibido en el resto; cae (14 dígitos) obligatorio en TIPOS_CON_CAE y prohibido en el resto.
 
-Opcionales: codigoTrazabilidad (texto libre ≤36), coe (≤12), coeOriginal (≤12), cae (≤14). Sin valor se omiten (no enviarlos con espacios: el SDK los rechaza).
+Opcionales: codigoTrazabilidad (texto libre ≤36). Los campos que no corresponden se omiten (no enviarlos con espacios: el SDK los rechaza).
 
 FechaHora = Date | "YYYY-MM-DD" | "YYYYMMDD" | "YYYY-MM-DDThh:mm[:ss[.SSS]]" (hora Argentina) | ISO con Z/±hh:mm. Se envía como "AAAA-MM-DDThh:mm:ss.SSS-03:00".
-Fechas (manual 3.2.2, se validan comparando fechas calendario de Argentina): fechaRetencion >= 2019-12-01; fechaComprobante <= fechaRetencion; tipos 3, 19 y 20: fechaComprobante = fechaRetencion.
-Importes: finitos, máximo 11 enteros, se envían con 2 decimales (redondeo mitad al par). El SDK exige >= 0 (criterio propio, el manual no lo dice) salvo importeComprobante de los tipos 19 y 20 ("con valor negativo"), que puede ser negativo.
+Fechas (manual 3.2.2, se validan comparando fechas calendario de Argentina): fechaRetencion >= 2019-12-01; fechaComprobante <= fechaRetencion; tipos 3, 19, 20, 28, 30, 32, 36, 38, 45, 46, 48, 50, 54, 58 y 65: fechaComprobante = fechaRetencion.
+Importes: finitos, máximo 13 enteros, se envían con 2 decimales (redondeo mitad al par). El SDK exige >= 0 (criterio propio, el manual no lo dice) salvo importeComprobante de los tipos 19, 20 y los ajustes negativos ("con valor negativo"), que puede ser negativo.
 
 ## Errores
 
@@ -60,18 +64,24 @@ Importes: finitos, máximo 11 enteros, se envían con 2 decimales (redondeo mita
 - ArcaSoapError con `uncertain: true`: timeout, red, 5xx, respuesta ilegible o Fault soapenv:Server de sistema durante emitir/anular. El certificado PUDO emitirse. emitir/anular nunca se reintentan. Los Faults de status() (dummy) quedan siempre como ArcaSoapError.
 - ArcaAuthError / ArcaTicketVigenteError: WSAA, o SIRE rechazó el token/sign (Fault soapenv:Server con faultstring XXX_TOKEN/XXX_SIGN, BAD_SERVICE o CANT_VERIFY_DATA; `message` agrega el detail). No se emitió. El SDK no borra el ticket cacheado (WSAA rechaza pedidos repetidos durante el lapso de retención); si está dañado, `clearAuthCache()`.
 
-Resultado incierto: SIRE no tiene consulta y no documenta deduplicación por codigoTrazabilidad. No reenvíes automáticamente: verificá en el micrositio SIRE (https://www.arca.gob.ar/sire/, clave fiscal); si quedó duplicado, anulalo con anularCertificado.
+Resultado incierto: SIRE no documenta deduplicación por codigoTrazabilidad. No reenvíes automáticamente: buscá con consultarCertificados({ periodo, tipoComprobante, numeroComprobante }) y compará codigoTrazabilidad, retenido, régimen y fecha (o verificá en el micrositio SIRE, https://www.arca.gob.ar/sire/, con clave fiscal). Si no existe, recién ahí volvé a emitir; si quedó duplicado, anulalo con anularCertificado.
 
-## Tablas exportadas (manual para el desarrollador v1.0.3, anexo)
+## RG 5921/2026
 
-- TipoComprobante: FACTURA=1, RECIBO=2, NOTA_CREDITO=3, NOTA_DEBITO=4, OTRO_COMPROBANTE=5, ORDEN_DE_PAGO=6, ESCRITURA_PUBLICA=9, FACTURA_16_DIGITOS=11, LIQUIDACION_SERVICIOS_PUBLICOS_A=17, LIQUIDACION_SERVICIOS_PUBLICOS_B=18, LIQUIDACION_SERVICIOS_PUBLICOS_A_NEGATIVA=19, LIQUIDACION_SERVICIOS_PUBLICOS_B_NEGATIVA=20
-- Condicion: INSCRIPTO=1, NO_INSCRIPTO=2
+Desde el 01/04/2027 son obligatorios en SIRE 18 regímenes de retención y 3 de percepción de IVA (entre ellos RG 2854, 4310 SISA, 3873, 4199, 2393 y 5762; percepciones RG 2459, 3873 y 4199). Opción anticipada irrevocable desde el 01/12/2026. Las retenciones se emiten con emitirCertificado (los tipos de liquidación ya están en TipoComprobante). Este web service (C2005) es de certificados de retención; el manual no describe percepciones.
+
+## Tablas exportadas (manual para el desarrollador v1.0.5, 25/11/2026, anexo)
+
+- TipoComprobante: FACTURA=1, RECIBO=2, NOTA_CREDITO=3, NOTA_DEBITO=4, OTRO_COMPROBANTE=5, ORDEN_DE_PAGO=6, ESCRITURA_PUBLICA=9, FACTURA_16_DIGITOS=11, LIQUIDACION_SERVICIOS_PUBLICOS_A=17, LIQUIDACION_SERVICIOS_PUBLICOS_B=18, LIQUIDACION_SERVICIOS_PUBLICOS_A_NEGATIVA=19, LIQUIDACION_SERVICIOS_PUBLICOS_B_NEGATIVA=20, más 27-32, 35-38 (pecuarias), 45, 46, 63 (granos), 47, 48 (caña de azúcar), 49, 50, 53, 54, 57, 58 (avícolas), 64-66 (liquidación única); ver los nombres en el enum
+- Condicion: INSCRIPTO=1, NO_INSCRIPTO=2, NO_CATEGORIZADO=3
 - MotivoAnulacion: CUIT_ERRONEA_SUJETO_RETENIDO=1, FECHA_RETENCION_ERRONEA=2, REGIMEN_INCORRECTO=3, OTROS=4
-- REGIMENES_CON_CONDICION = [831]; SIRE_VERSION = 100; IMPUESTO_IVA = 216; SIRE_SERVICE_ID = 'sire-ws'
+- CONDICIONES_POR_REGIMEN (tabla REGIMEN_CONDICION: régimen → condiciones admitidas), REGIMENES_CON_CONDICION (sus claves)
+- TIPOS_CON_CAE, TIPOS_CON_COE, TIPOS_CON_CERTIFICADO_ORIGINAL, TIPOS_CON_CERTIFICADO_ORIGINAL_OPCIONAL
+- SIRE_VERSION = 100; IMPUESTO_IVA = 216; SIRE_SERVICE_ID = 'sire-ws'
 
 ## Bajo nivel
 
-- `sire.client: SireClient` con `dummy()`, `emitir(auth, cuitAgente, CertificadoRequest)`, `anular(auth, cuitAgente, CertificadoAnulacionRequest)`. `new SireClient({ endpoint, transport? })` (`ServiceClientConfig`; timeout/retries/fetch/etc. van en `transport`; el namespace lo fija el cliente).
+- `sire.client: SireClient` con `dummy()`, `emitir(auth, cuitAgente, CertificadoRequest)`, `anular(auth, cuitAgente, CertificadoAnulacionRequest)`, `consultarPorNumero(auth, cuitAgente, numeroCertificado)`, `consultarPorComprobante(auth, cuitAgente, { periodo, tipoComprobante, numeroComprobante })`. `new SireClient({ endpoint, transport? })` (`ServiceClientConfig`; timeout/retries/fetch/etc. van en `transport`; el namespace lo fija el cliente).
 - `ENDPOINTS = { sire: { testing, production } }` (solo URLs). WSAA: `WSAA_ENDPOINTS` de @ramiidv/arca-common.
-- `buildCertificadoRequest(params)`, `buildAnulacionRequest(params)`, `formatSireDateTime(value)`, `formatImporte(n)`.
+- `buildCertificadoRequest(params)`, `buildAnulacionRequest(params)`, `buildConsultaPorNumero(numero)`, `buildConsultaPorComprobante(params)`, `formatSireDateTime(value)`, `formatImporte(n)`.
 - `sire.wsaa: WsaaClient` de @ramiidv/arca-common.

@@ -2,23 +2,29 @@ import { ArcaValidationError, formatDate, formatDateTimeAR } from '@ramiidv/arca
 import type { ValidationErrorDetail } from '@ramiidv/arca-common';
 import { encodeRequest } from '@ramiidv/arca-common/schema';
 import {
+  CONDICIONES_POR_REGIMEN,
   IMPUESTO_IVA,
-  REGIMENES_CON_CONDICION,
   SIRE_VERSION,
+  TIPOS_CON_CAE,
   TIPOS_CON_CERTIFICADO_ORIGINAL,
+  TIPOS_CON_CERTIFICADO_ORIGINAL_OPCIONAL,
+  TIPOS_CON_COE,
+  TIPOS_CON_VALOR_NEGATIVO,
+  TIPOS_FECHA_IGUAL_RETENCION,
   TipoComprobante,
 } from './constants.js';
 import type {
   AnularCertificadoParams,
   CertificadoAnulacionRequest,
   CertificadoRequest,
+  ConsultarCertificadosParams,
   EmitirCertificadoParams,
   FechaHora,
 } from './types.js';
-import { CERTIFICADO, CERTIFICADO_ANULACION } from './schemas.js';
+import { CERTIFICADO, CERTIFICADO_ANULACION, CONSULTA_POR_COMPROBANTE, CONSULTA_POR_NUMERO } from './schemas.js';
 
 // Tipos, orden y opcionalidad del XSD, y largos/rangos por campo del manual
-// para el desarrollador v1.0.3: en los schemas de `schemas.ts`. Acá quedan las
+// para el desarrollador v1.0.5: en los schemas de `schemas.ts`. Acá quedan las
 // fechas (formato propio de SIRE) y las reglas del manual que combinan campos.
 
 const DATE_ONLY_RE = /^(?:\d{8}|\d{4}-\d{2}-\d{2})$/;
@@ -36,13 +42,10 @@ const ALFANUMERICO_RE = /^[A-Za-z0-9][A-Za-z0-9./-]*$/;
 /** Fecha de retención mínima: "a partir del 01-Diciembre-2019" (manual, 3.2.2). */
 const FECHA_RETENCION_MINIMA = '2019-12-01';
 
-/** Tipos de comprobante con valor negativo (tabla TIPO_COMPROBANTE): admiten `importeComprobante` < 0. */
-const TIPOS_CON_VALOR_NEGATIVO: readonly number[] = [
-  TipoComprobante.LIQUIDACION_SERVICIOS_PUBLICOS_A_NEGATIVA,
-  TipoComprobante.LIQUIDACION_SERVICIOS_PUBLICOS_B_NEGATIVA,
-];
-
-/** Largo máximo de `numeroComprobante` por tipo (tabla TIPO_COMPROBANTE, manual 5.3). `0` = formato `99999-99999999`. */
+/**
+ * Largo máximo de `numeroComprobante` por tipo (tabla TIPO_COMPROBANTE, manual 5.3).
+ * `0` = formato `99999-99999999`. Los tipos de `TIPOS_CON_COE` no llevan número.
+ */
 const NUMERO_COMPROBANTE_FORMATO: Record<number, number> = {
   [TipoComprobante.FACTURA]: 0,
   [TipoComprobante.RECIBO]: 0,
@@ -56,7 +59,16 @@ const NUMERO_COMPROBANTE_FORMATO: Record<number, number> = {
   [TipoComprobante.LIQUIDACION_SERVICIOS_PUBLICOS_B]: 0,
   [TipoComprobante.LIQUIDACION_SERVICIOS_PUBLICOS_A_NEGATIVA]: 0,
   [TipoComprobante.LIQUIDACION_SERVICIOS_PUBLICOS_B_NEGATIVA]: 0,
+  // Los tipos con CAE (27 a 66, salvo las liquidaciones de granos) usan `99999-99999999`.
+  ...Object.fromEntries(TIPOS_CON_CAE.map((tipo) => [tipo, 0])),
 };
+
+/** `coe` de una liquidación primaria de granos (45, 46) y `coeOriginal`: 12 dígitos que empiezan con 3301 o 3302. */
+const COE_PRIMARIA_RE = /^330[12]\d{8}$/;
+/** `coe` de una liquidación secundaria de granos (63): 12 dígitos que empiezan con 3301, 3302 o 331. */
+const COE_SECUNDARIA_RE = /^(?:330[12]\d{8}|331\d{9})$/;
+/** `cae`: 14 dígitos. */
+const CAE_RE = /^\d{14}$/;
 
 /** Detalle de error con el formato de `encodeRequest` (`message` empieza con el campo). */
 function detail(field: string, message: string, value: unknown): ValidationErrorDetail {
@@ -161,8 +173,18 @@ function reglasCertificado(
     if (p[field] !== undefined) errors.push(detail(field, `no corresponde ${when}`, p[field]));
   };
 
-  if (p.condicion === undefined && typeof p.regimen === 'number' && REGIMENES_CON_CONDICION.includes(p.regimen)) {
-    required('condicion', `para el régimen ${p.regimen}`);
+  const condiciones = typeof p.regimen === 'number' ? CONDICIONES_POR_REGIMEN[p.regimen] : undefined;
+  if (condiciones !== undefined) {
+    if (p.condicion === undefined) required('condicion', `para el régimen ${p.regimen}`);
+    else if (typeof p.condicion === 'number' && !condiciones.includes(p.condicion)) {
+      errors.push(
+        detail(
+          'condicion',
+          `el régimen ${p.regimen} admite las condiciones ${condiciones.join(', ')} (tabla REGIMEN_CONDICION)`,
+          p.condicion,
+        ),
+      );
+    }
   }
   if (p.imposibilidadRetencion === true) required('motivoNoRetencion', 'cuando imposibilidadRetencion es true');
 
@@ -181,14 +203,16 @@ function reglasCertificado(
 
   const tipo = p.tipoComprobante;
   if (tipo === undefined || !Number.isSafeInteger(tipo)) return; // el schema ya lo reporta
-  if (!Object.hasOwn(NUMERO_COMPROBANTE_FORMATO, tipo)) {
+  const conCoe = TIPOS_CON_COE.includes(tipo);
+  if (!conCoe && !Object.hasOwn(NUMERO_COMPROBANTE_FORMATO, tipo)) {
     errors.push(detail('tipoComprobante', 'debe existir en la tabla TIPO_COMPROBANTE', tipo));
     return;
   }
   const when = `para el tipoComprobante ${tipo}`;
 
-  required('numeroComprobante', when);
-  const numero = p.numeroComprobante;
+  reglasIdentificacion(p, tipo, conCoe, when, required, forbidden, errors);
+
+  const numero = conCoe ? undefined : p.numeroComprobante;
   const maxLength = NUMERO_COMPROBANTE_FORMATO[tipo];
   if (typeof numero === 'string') {
     if (maxLength === 0) {
@@ -209,14 +233,18 @@ function reglasCertificado(
     !TIPOS_CON_VALOR_NEGATIVO.includes(tipo)
   ) {
     errors.push(
-      detail('importeComprobante', `no puede ser negativo ${when} (solo los tipos 19 y 20)`, p.importeComprobante),
+      detail(
+        'importeComprobante',
+        `no puede ser negativo ${when} (solo los tipos con valor negativo o de ajustes negativos)`,
+        p.importeComprobante,
+      ),
     );
   }
 
   // Fechas (manual, 3.2.2), comparadas como fechas calendario de Argentina.
   const comprobante = fechaAR(fechas.fechaComprobante);
   if (retencion !== undefined && comprobante !== undefined) {
-    if (TIPOS_CON_CERTIFICADO_ORIGINAL.includes(tipo)) {
+    if (TIPOS_FECHA_IGUAL_RETENCION.includes(tipo)) {
       if (comprobante !== retencion) {
         errors.push(
           detail('fechaComprobante', `debe ser igual a fechaRetencion (${retencion}) ${when}`, p.fechaComprobante),
@@ -232,9 +260,57 @@ function reglasCertificado(
   if (tipo === TipoComprobante.NOTA_CREDITO) required('motivoEmisionNotaCredito', 'para una nota de crédito (tipo 3)');
   else forbidden('motivoEmisionNotaCredito', when);
 
-  for (const f of DATOS_CERTIFICADO_ORIGINAL) {
-    if (TIPOS_CON_CERTIFICADO_ORIGINAL.includes(tipo)) required(f, when);
-    else forbidden(f, when);
+  if (TIPOS_CON_CERTIFICADO_ORIGINAL.includes(tipo)) {
+    for (const f of DATOS_CERTIFICADO_ORIGINAL) required(f, when);
+  } else if (TIPOS_CON_CERTIFICADO_ORIGINAL_OPCIONAL.includes(tipo)) {
+    // Tipo 45 de ajuste: los tres datos van juntos.
+    if (DATOS_CERTIFICADO_ORIGINAL.some((f) => p[f] !== undefined)) {
+      for (const f of DATOS_CERTIFICADO_ORIGINAL) required(f, `${when} de ajuste`);
+    }
+  } else {
+    for (const f of DATOS_CERTIFICADO_ORIGINAL) forbidden(f, when);
+  }
+}
+
+/**
+ * Cómo se identifica el comprobante (manual, 3.2.1 y 3.2.2): `numeroComprobante`
+ * en todos los tipos salvo las liquidaciones de granos (45, 46, 63), que van con
+ * `coe` (y `coeOriginal` en el ajuste negativo 46); `cae` en los tipos de `TIPOS_CON_CAE`.
+ */
+function reglasIdentificacion(
+  p: Partial<EmitirCertificadoParams>,
+  tipo: number,
+  conCoe: boolean,
+  when: string,
+  required: (field: keyof EmitirCertificadoParams, when: string) => void,
+  forbidden: (field: keyof EmitirCertificadoParams, when: string) => void,
+  errors: ValidationErrorDetail[],
+): void {
+  if (conCoe) {
+    forbidden('numeroComprobante', when);
+    required('coe', when);
+    const { re, formato } =
+      tipo === TipoComprobante.LIQUIDACION_SECUNDARIA_GRANOS
+        ? { re: COE_SECUNDARIA_RE, formato: '12 dígitos que empiezan con 3301, 3302 o 331' }
+        : { re: COE_PRIMARIA_RE, formato: '12 dígitos que empiezan con 3301 o 3302' };
+    if (typeof p.coe === 'string' && !re.test(p.coe))
+      errors.push(detail('coe', `formato esperado ${when}: ${formato}`, p.coe));
+  } else {
+    required('numeroComprobante', when);
+    forbidden('coe', when);
+  }
+
+  if (tipo === TipoComprobante.LIQUIDACION_PRIMARIA_GRANOS_AJUSTE_NEGATIVO) required('coeOriginal', when);
+  else if (tipo !== TipoComprobante.LIQUIDACION_PRIMARIA_GRANOS) forbidden('coeOriginal', when);
+  if (typeof p.coeOriginal === 'string' && !COE_PRIMARIA_RE.test(p.coeOriginal)) {
+    errors.push(detail('coeOriginal', 'formato esperado: 12 dígitos que empiezan con 3301 o 3302', p.coeOriginal));
+  }
+
+  if (TIPOS_CON_CAE.includes(tipo)) {
+    required('cae', when);
+    if (typeof p.cae === 'string' && !CAE_RE.test(p.cae)) errors.push(detail('cae', 'debe tener 14 dígitos', p.cae));
+  } else {
+    forbidden('cae', when);
   }
 }
 
@@ -267,7 +343,11 @@ export function buildCertificadoRequest(params: EmitirCertificadoParams): Certif
 
   const out = encodeRequest(input, CERTIFICADO, 'certificado', (_, errors) => {
     errors.push(...fechaErrors);
-    reglasCertificado(p, input, errors);
+    // Un campo que el schema ya rechazó no se reporta otra vez por las reglas del manual.
+    const yaReportados = new Set(errors.map((e) => e.field));
+    const reglas: ValidationErrorDetail[] = [];
+    reglasCertificado(p, input, reglas);
+    errors.push(...reglas.filter((e) => !yaReportados.has(e.field)));
     if (Object.hasOwn(p, 'motivoAnulacion')) {
       errors.push(detail('motivoAnulacion', 'no se debe enviar en emitir (usar anularCertificado)', motivoAnulacion));
     }
@@ -290,4 +370,37 @@ export function buildCertificadoRequest(params: EmitirCertificadoParams): Certif
 export function buildAnulacionRequest(params: AnularCertificadoParams): CertificadoAnulacionRequest {
   const input = { ...(params ?? {}), version: SIRE_VERSION, impuesto: IMPUESTO_IVA };
   return encodeRequest(input, CERTIFICADO_ANULACION, 'certificadoAnulacion') as unknown as CertificadoAnulacionRequest;
+}
+
+/**
+ * Valida el número de certificado de `consultarCertificado` (25 dígitos).
+ *
+ * @throws ArcaValidationError si no tiene 25 dígitos.
+ */
+export function buildConsultaPorNumero(numeroCertificado: string): string {
+  const input = {
+    numeroCertificado: typeof numeroCertificado === 'string' ? numeroCertificado.trim() : numeroCertificado,
+  };
+  return encodeRequest(input, CONSULTA_POR_NUMERO, 'consultarCertificadoPorNumero').numeroCertificado as string;
+}
+
+/**
+ * Valida los datos de `consultarCertificados`: `periodo` `AAAAMM` (número o
+ * texto), tipo de comprobante y número no vacío.
+ *
+ * @throws ArcaValidationError con un detalle por campo inválido.
+ */
+export function buildConsultaPorComprobante(params: ConsultarCertificadosParams): {
+  periodo: string;
+  tipoComprobante: number;
+  numeroComprobante: string;
+} {
+  const p: Partial<ConsultarCertificadosParams> = params ?? {};
+  const input = { ...p, periodo: typeof p.periodo === 'number' ? String(p.periodo) : p.periodo };
+  const out = encodeRequest(input, CONSULTA_POR_COMPROBANTE, 'consultarCertificadoPorComprobante');
+  return {
+    periodo: out.periodo as string,
+    tipoComprobante: Number(out.tipoComprobante),
+    numeroComprobante: out.numeroComprobante as string,
+  };
 }
