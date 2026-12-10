@@ -8,6 +8,7 @@ import {
   ArcaValidationError,
   ENDPOINTS,
   TIPO_CPE,
+  validateAutorizarCPEAutomotor,
   cpeFaultException,
 } from '../src/index.js';
 import type { ArcaAgro, AutorizarCPEAutomotorParams, AutorizarCPEFerroviariaParams } from '../src/index.js';
@@ -767,6 +768,13 @@ describe('WSCPE: validación local (no llama a ARCA)', () => {
     expect((await invalid((p) => (p.transporte.tarifa = Infinity))).details[0].field).toBe('transporte.tarifa');
     expect((await invalid((p) => (p.datosCarga.pesoBruto = 90000))).details[0].field).toBe('datosCarga.pesoBruto');
     expect((await invalid((p) => (p.cabecera.nroOrden = 0))).details[0].field).toBe('cabecera.nroOrden');
+  });
+
+  it('tarifa: hasta 7 enteros y 2 decimales (tipo Tarifa, manual v2.2.2)', async () => {
+    const p = autorizarAutomotor();
+    p.transporte.tarifa = 9999999.99;
+    expect(() => validateAutorizarCPEAutomotor(p)).not.toThrow();
+    expect((await invalid((q) => (q.transporte.tarifa = 10000000))).details[0].field).toBe('transporte.tarifa');
   });
 
   it('campo requerido faltante y campo desconocido (API vieja)', async () => {

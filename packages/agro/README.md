@@ -11,7 +11,7 @@ SDK en TypeScript para los web services agropecuarios de **ARCA** (ex AFIP):
 
 Los requests siguen el XSD de los WSDL oficiales (mismos nombres y anidamiento): el SDK arma el XML en el orden del XSD, valida los datos antes de enviarlos y devuelve objetos tipados. La autenticación con WSAA es automática.
 
-Fuentes: manual para el desarrollador de WSCPE v2.2.1 (22/07/2026), [manual de WSLPG](https://www.afip.gob.ar/ws/WSLiquiGranos/manual-wslpg.pdf) v1.25 (25/09/2026) y los WSDL de homologación.
+Fuentes: manual para el desarrollador de WSCPE v2.2.2 (26/11/2026), [manual de WSLPG](https://www.afip.gob.ar/ws/WSLiquiGranos/manual-wslpg.pdf) v1.25 (25/09/2026) y los WSDL de homologación.
 
 > **WSCTG ya no existe.** El Código de Trazabilidad de Granos se derogó el 1/11/2021 y sus endpoints responden 404. El número de CTG ahora lo asigna WSCPE al autorizar la carta de porte (`cabecera.nroCTG`).
 

@@ -1,7 +1,7 @@
 /**
  * Schemas de WSCPE, transcriptos del XSD embebido en el WSDL oficial
- * (https://cpea-ws-qaext.afip.gob.ar/wscpe/services/soap?wsdl). El orden de
- * las claves es el orden de la `xsd:sequence`.
+ * (https://cpea-ws.afip.gob.ar/wscpe/services/soap?wsdl). El orden de las
+ * claves es el orden de la `xsd:sequence`.
  *
  * @internal
  */
@@ -23,7 +23,8 @@ const kilogramos = () => int(1, 88000);
 const kilometros = () => int(1, 99999);
 const nroVagon = () => int(1, 99999999);
 const nroOperativo = () => int(1, 9999999999);
-const tarifa = () => dec(2, 0, 99999.99);
+/** Tipo simple `Tarifa`: hasta 7 enteros y 2 decimales (manual v2.2.2). */
+const tarifa = () => dec(2, 0, 9999999.99);
 const texto = (maxLen: number) => str({ minLen: 1, maxLen });
 /** `Observaciones` (0 a 2000 caracteres). */
 const observaciones = () => opt(str({ minLen: 0, maxLen: 2000 }));
