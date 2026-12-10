@@ -6,6 +6,7 @@ import {
   formatServiceErrors,
   normalizeCuit,
   roundHalfEven,
+  sumarTransparenciaFiscal,
 } from '@ramiidv/arca-common';
 import {
   IVA_RATES,
@@ -14,13 +15,19 @@ import {
   CondicionIva,
   Moneda,
   isTipoC,
-  TRIBUTOS_TRANSPARENCIA_FISCAL,
   WSFE_CAEA_NUMERO_NO_CORRESPONDE,
   WSFE_NUMERO_NO_CORRESPONDE,
 } from './constants.js';
 import { ArcaWSFEError } from './errors.js';
 import type { OperacionEmision } from './errors.js';
-import { checkIdentificacionConsumidorFinal, fail, validateFacturarOpts, validateItems } from './validation.js';
+import {
+  checkIdentificacionConsumidorFinal,
+  checkTributosTransparencia,
+  cotizacionDe,
+  fail,
+  validateFacturarOpts,
+  validateItems,
+} from './validation.js';
 import type {
   LineItem,
   FacturarOpts,
@@ -135,7 +142,8 @@ function itemAmountCents(item: LineItem): { neto: number; total: number } {
  * @param opts - Opciones: tributos, si es tipo C, descuento global y los
  *   tributos que cuentan como "Otros Impuestos Nacionales Indirectos"
  * @returns Importes calculados e array de alícuotas IVA
- * @throws ArcaValidationError si un item es inválido o el descuento supera el total
+ * @throws ArcaValidationError si un item es inválido, el descuento supera el total o
+ *   `tributosTransparenciaFiscal` no es una lista de enteros
  */
 export function calcularTotales(
   items: LineItem[],
@@ -143,7 +151,7 @@ export function calcularTotales(
     tributos?: { id?: number; importe: number }[];
     tipoC?: boolean;
     descuentoGlobal?: number;
-    tributosTransparencia?: readonly number[];
+    tributosTransparenciaFiscal?: readonly number[];
   },
 ): { importes: Importes; iva: AlicuotaIva[] } {
   validateItems(items, opts?.descuentoGlobal);
@@ -227,13 +235,9 @@ export function calcularTotales(
     }
   });
 
-  const idsTransparencia = new Set(opts?.tributosTransparencia ?? TRIBUTOS_TRANSPARENCIA_FISCAL);
   let impTrib = 0;
-  let otrosIndirectos = 0;
   for (const t of opts?.tributos ?? []) {
-    const cents = toCents(t.importe);
-    impTrib += cents;
-    if (t.id !== undefined && idsTransparencia.has(t.id)) otrosIndirectos += cents;
+    impTrib += toCents(t.importe);
   }
 
   const impTotal = impNeto + impIVA + impOpEx + impTotConc + impTrib;
@@ -248,10 +252,10 @@ export function calcularTotales(
   };
   if (descuentoCents > 0) importes.descuento = fromCents(descuentoCents);
   if (!tipoC) {
-    importes.transparenciaFiscal = {
-      ivaContenido: fromCents(impIVA),
-      otrosImpuestosNacionalesIndirectos: fromCents(otrosIndirectos),
-    };
+    importes.transparenciaFiscal = transparenciaFiscal(
+      { iva: ivaArray, tributos: opts?.tributos },
+      { tributosTransparenciaFiscal: opts?.tributosTransparenciaFiscal },
+    );
   }
 
   return { importes, iva: ivaArray };
@@ -264,8 +268,9 @@ export function calcularTotales(
  *
  * - "IVA Contenido": la suma del IVA de `iva`.
  * - "Otros Impuestos Nacionales Indirectos": la suma de los `tributos` cuyo
- *   `id` está en `opts.tributos` (default `TRIBUTOS_TRANSPARENCIA_FISCAL`:
- *   impuestos nacionales e internos). Un tributo sin `id` no se cuenta.
+ *   `id` está en `opts.tributosTransparenciaFiscal` (default `TRIBUTOS_TRANSPARENCIA_FISCAL`:
+ *   impuestos nacionales e internos). Un tributo sin `id` no se cuenta; una
+ *   lista vacía deja "otros" en 0.
  *
  * Sirve con los datos de un comprobante armado o consultado (`request`,
  * `resultGet`). No aplica a la clase C: el monotributista no discrimina IVA.
@@ -275,16 +280,18 @@ export function transparenciaFiscal(
     iva?: readonly (Pick<AlicuotaIva, 'importe'> & Partial<AlicuotaIva>)[];
     tributos?: readonly (Pick<Tributo, 'importe'> & Partial<Tributo>)[];
   },
-  opts?: { tributos?: readonly number[] },
+  opts?: { tributosTransparenciaFiscal?: readonly number[] },
 ): TransparenciaFiscal {
-  const ids = new Set(opts?.tributos ?? TRIBUTOS_TRANSPARENCIA_FISCAL);
-  let ivaCents = 0;
-  for (const a of comprobante.iva ?? []) ivaCents += toCents(Number(a.importe));
-  let otrosCents = 0;
-  for (const t of comprobante.tributos ?? []) {
-    if (t.id !== undefined && ids.has(Number(t.id))) otrosCents += toCents(Number(t.importe));
-  }
-  return { ivaContenido: fromCents(ivaCents), otrosImpuestosNacionalesIndirectos: fromCents(otrosCents) };
+  const codigos = opts?.tributosTransparenciaFiscal;
+  if (codigos !== undefined) checkTributosTransparencia(codigos);
+  return sumarTransparenciaFiscal(
+    (comprobante.iva ?? []).map((a) => Number(a.importe)),
+    (comprobante.tributos ?? []).map((t) => ({
+      codigo: t.id === undefined || t.id === null ? undefined : Number(t.id),
+      importe: Number(t.importe),
+    })),
+    codigos,
+  );
 }
 
 /** Despeja la base de un precio final: total / (1 + alícuota), redondeada al centavo (mitad al par). */
@@ -342,19 +349,20 @@ function prorratear(monto: number, pesos: number[], bases: number[]): number[] {
 /** Importes y alícuotas de IVA de un `FacturarOpts` (valida items y descuento). */
 export function totalesDe(
   opts: FacturarOpts,
-  tributosTransparencia?: readonly number[],
+  tributosTransparenciaFiscal?: readonly number[],
 ): { importes: Importes; iva: AlicuotaIva[] } {
   return calcularTotales(opts.items, {
     tributos: opts.tributos,
     tipoC: isTipoC(opts.cbteTipo),
     descuentoGlobal: opts.descuentoGlobal,
-    tributosTransparencia,
+    tributosTransparenciaFiscal,
   });
 }
 
 /**
  * Valida `opts`, calcula los importes y aplica el tope de identificación del
- * consumidor final. Paso común de `armarComprobante` y `Arca`. Uso interno.
+ * consumidor final. Paso común de `armarComprobante` y `Arca`.
+ * @internal
  */
 export function validarYTotalizar(
   opts: FacturarOpts,
@@ -397,7 +405,7 @@ export function buildInvoiceDetail(
   const fecha = formatDate(opts.fecha ?? ahora);
   const moneda = opts.moneda ?? Moneda.PESOS;
   // MonCotiz: 1 para pesos; en moneda extranjera puede omitirse si CanMisMonExt = "S" (validación 10038).
-  const cotizacion = opts.cotizacion ?? (moneda === Moneda.PESOS ? 1 : undefined);
+  const cotizacion = cotizacionDe(moneda, opts.cotizacion);
 
   const detail: InvoiceDetail = {
     concepto: concepto,
@@ -653,7 +661,7 @@ export function facturaResultDesdeConsulta(
     tributos: Number(r.impTrib),
   };
   if (!isTipoC(cbte.cbteTipo)) {
-    importes.transparenciaFiscal = transparenciaFiscal(r, { tributos: opts?.tributosTransparenciaFiscal });
+    importes.transparenciaFiscal = transparenciaFiscal(r, opts);
   }
   return {
     cae,

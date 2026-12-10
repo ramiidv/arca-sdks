@@ -26,7 +26,13 @@ import {
 import type { OpcionesComprobante } from './facturacion.js';
 import { ArcaConflictoExpo, ArcaResultadoIncierto, ArcaResultadoInciertoExpo } from './errors.js';
 import type { OperacionEmision } from './errors.js';
-import { checkTope, fail, validateFacturarExpoOpts, validateInvoiceRequest } from './validation.js';
+import {
+  checkTope,
+  checkTributosTransparencia,
+  fail,
+  validateFacturarExpoOpts,
+  validateInvoiceRequest,
+} from './validation.js';
 import type {
   ArcaConfig,
   WsfeAuth,
@@ -106,7 +112,8 @@ export class ArcaFacturacion extends ArcaSdkBase<ArcaService> {
   private readonly opcionesComprobante: Omit<OpcionesComprobante, 'ahora'>;
 
   /**
-   * @throws ArcaValidationError si el CUIT no es válido (dígito verificador).
+   * @throws ArcaValidationError si el CUIT no es válido (dígito verificador), o si
+   *   `montoIdentificacionConsumidorFinal` o `tributosTransparenciaFiscal` son inválidos.
    */
   constructor(config: ArcaConfig) {
     // Los defaults (timeout 30s, 1 reintento, 1s de backoff, TTL 12h) los aplica arca-common.
@@ -116,9 +123,7 @@ export class ArcaFacturacion extends ArcaSdkBase<ArcaService> {
     const tope = config.montoIdentificacionConsumidorFinal;
     if (tope !== undefined) checkTope(tope);
     const tributos = config.tributosTransparenciaFiscal;
-    if (tributos !== undefined && !(Array.isArray(tributos) && tributos.every((id) => Number.isInteger(id)))) {
-      fail('tributosTransparenciaFiscal', 'tributosTransparenciaFiscal debe ser una lista de ids de tributo', tributos);
-    }
+    if (tributos !== undefined) checkTributosTransparencia(tributos);
     this.opcionesComprobante = {
       montoIdentificacionConsumidorFinal: tope,
       tributosTransparenciaFiscal: tributos ? [...tributos] : undefined,
@@ -167,7 +172,7 @@ export class ArcaFacturacion extends ArcaSdkBase<ArcaService> {
    * si ARCA rechaza el request (`Errors`), `ArcaWSFEError`.
    */
   async crearFactura(request: InvoiceRequest, call?: CallOptions): Promise<FECAESolicitarResult> {
-    validateInvoiceRequest(request);
+    validateInvoiceRequest(request, this.opcionesComprobante);
     const opts = this.opts(call);
     const auth = await this.getAuth('wsfe', opts);
     return this.wsfe.solicitarCAE(auth, request, opts);
@@ -680,7 +685,7 @@ export class ArcaFacturacion extends ArcaSdkBase<ArcaService> {
    * **no** lanza `ArcaRechazoError` (sí `registrarFacturaCAEA`).
    */
   async registrarCAEA(request: CaeaRegInfRequest, call?: CallOptions): Promise<CaeaRegInfResult> {
-    validateInvoiceRequest(request);
+    validateInvoiceRequest(request, this.opcionesComprobante);
     request.invoices.forEach((inv, i) => {
       if (!inv.caea) fail(`invoices[${i}].caea`, 'caea es requerido');
       if (!inv.cbteFchHsGen)

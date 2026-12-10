@@ -4,8 +4,6 @@ Esta guía lista los datos y las leyendas que tiene que mostrar el ticket o el P
 
 Relevamiento: diciembre de 2026. Las normas cambian: revisá la fuente antes de salir a producción.
 
-Cuando un dato viene de un texto oficial (boletín oficial, digesto o sitio del organismo), va con su norma y el link. Cuando solo hay fuentes secundarias, va con la norma y la frase "Confirmá la redacción vigente con el organismo."
-
 ## Requisitos nacionales (ARCA)
 
 ### Datos del comprobante (RG 1415, Anexo II)
@@ -91,7 +89,7 @@ Clase A emitida a un monotributista: la RG 5003/2021 (art. 20) pide una leyenda 
 - Si el cliente pide el comprobante para deducir en Ganancias, hay que consignar su CUIT. Lo incorporó la RG 5824/2026, que la RG 5866/2026 (BO 29/06/2026, vigente desde el 01/07/2026) derogó e integró a su texto.
 - Debajo del tope, ARCA admite completar nombre y domicilio con "NR" o con ceros cuando el sistema los exige. Confirmá la redacción vigente con el organismo.
 
-El SDK rechaza localmente, con `ArcaValidationError`, un comprobante con `docTipo` 99 (consumidor final sin identificar) cuyo total en pesos sea igual o mayor al tope. El tope se configura con `montoIdentificacionConsumidorFinal`; `Infinity` desactiva el control.
+El SDK rechaza localmente, con `ArcaValidationError`, un comprobante con `docTipo` 99 (consumidor final sin identificar) cuyo total en pesos sea igual o mayor al tope. El tope se configura con `montoIdentificacionConsumidorFinal`; `Infinity` desactiva el control. En moneda extranjera sin cotización (`canMisMonExt` "S") el SDK no puede calcular el total en pesos y no lo controla: ahí lo rechaza ARCA con el error 10015.
 
 Fuentes: [RG 5700 en el Boletín Oficial](https://www.boletinoficial.gob.ar/detalleAviso/primera/326006/20250527), [RG 5824](https://www.argentina.gob.ar/normativa/nacional/norma-423160/texto), [RG 5866 en el Boletín Oficial](https://www.boletinoficial.gob.ar/detalleAviso/primera/343656/20260629).
 

@@ -1,6 +1,6 @@
 // Re-export from common
 export type { AccessTicket, ArcaEvent, TicketStorage, CallOptions, LegacyTlsMode } from '@ramiidv/arca-common';
-import type { ArcaSdkConfig } from '@ramiidv/arca-common';
+import type { ArcaSdkConfig, TransparenciaFiscal } from '@ramiidv/arca-common';
 
 // ============================================================
 // Configuración
@@ -42,12 +42,15 @@ export interface ArcaConfig extends ArcaSdkConfig {
    * Total en pesos desde el que un comprobante con `docTipo` 99 (consumidor
    * final sin identificar) se rechaza localmente con `ArcaValidationError`.
    * Default: `MONTO_IDENTIFICACION_CONSUMIDOR_FINAL` ($10.000.000, RG 5700/2025).
-   * `Infinity` desactiva el control.
+   * `Infinity` desactiva el control. Rige también en la API raw (`crearFactura`,
+   * `registrarCAEA`). En moneda extranjera sin cotización (`canMisMonExt` "S")
+   * no se controla localmente: ahí lo rechaza ARCA con el error 10015.
    */
   montoIdentificacionConsumidorFinal?: number;
   /**
    * Tributos (`TributoTipo`) que se suman en `importes.transparenciaFiscal.otrosImpuestosNacionalesIndirectos`.
-   * Default: `TRIBUTOS_TRANSPARENCIA_FISCAL` (1 y 4).
+   * Default: `TRIBUTOS_TRANSPARENCIA_FISCAL` (1 y 4). Una lista vacía deja
+   * "otros" en 0.
    */
   tributosTransparenciaFiscal?: readonly number[];
 }
@@ -983,19 +986,8 @@ export interface Importes {
   transparenciaFiscal?: TransparenciaFiscal;
 }
 
-/**
- * Importes que la RG 5614/2024 pide mostrar en el comprobante impreso a
- * consumidores finales, exentos y monotributistas (en la práctica, clase B).
- */
-export interface TransparenciaFiscal {
-  /** "IVA Contenido": suma del IVA de todas las alícuotas. */
-  ivaContenido: number;
-  /**
-   * "Otros Impuestos Nacionales Indirectos": suma de los tributos elegidos
-   * (por defecto `TRIBUTOS_TRANSPARENCIA_FISCAL`: impuestos nacionales e internos).
-   */
-  otrosImpuestosNacionalesIndirectos: number;
-}
+/** Importes de la RG 5614/2024 para el comprobante impreso. Ver `transparenciaFiscal`. */
+export type { TransparenciaFiscal } from '@ramiidv/arca-common';
 
 /**
  * Comprobante **autorizado** por ARCA (`facturar`, `notaCredito`,

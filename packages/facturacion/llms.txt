@@ -61,8 +61,8 @@ new ArcaFacturacion({
   alreadyAuthenticatedCooldownMs?: number, // default 120000 prod / 600000 homo: espera tras coe.alreadyAuthenticated; 0 la desactiva
   paramCacheTTLMs?: number,     // 24 h; 0 sin cache. Puntos de venta y cotizaciones no se cachean
   endpoints?: { wsaa?: string, wsfe?: string, wsfex?: string },
-  montoIdentificacionConsumidorFinal?: number, // default 10000000: con docTipo 99 y total en pesos >= tope → ArcaValidationError local (RG 5700/2025); Infinity lo desactiva
-  tributosTransparenciaFiscal?: number[], // default [1, 4]: tributos que suman en importes.transparenciaFiscal.otrosImpuestosNacionalesIndirectos (RG 5614)
+  montoIdentificacionConsumidorFinal?: number, // default 10000000: con docTipo 99 y total en pesos >= tope → ArcaValidationError local (RG 5700/2025), también en crearFactura/registrarCAEA; sin cotización (canMisMonExt 'S') no se controla localmente; Infinity lo desactiva
+  tributosTransparenciaFiscal?: number[], // default [1, 4]: tributos que suman en importes.transparenciaFiscal.otrosImpuestosNacionalesIndirectos (RG 5614); [] deja "otros" en 0
   legacyTls?: 'auto' | 'never' | 'always', // default 'auto' (ver Entornos)
   maxResponseBytes?: number,    // tamaño máximo del body de una respuesta, default 52428800 (50 MB)
   fetch?: typeof fetch,
@@ -170,7 +170,7 @@ await arca.facturarExpo({
 
 ### Funciones y constantes
 
-- Sin red: `armarComprobante(opts, { ahora?, montoIdentificacionConsumidorFinal?, tributosTransparenciaFiscal? }?)`, `calcularTotales(items, { tributos?, tipoC?, descuentoGlobal?, tributosTransparencia? })`, `transparenciaFiscal({ iva?, tributos? }, { tributos? }?)` → `{ ivaContenido, otrosImpuestosNacionalesIndirectos }`, `checkIdentificacionConsumidorFinal({ docTipo?, moneda?, cotizacion? }, total, tope?)`, `resolverCbteTipo(emisor, receptor, clase?)`, `requiereRecuperacion`, `intentoDesdeComprobante`, `coincideConIntento`, `facturaResultDesdeConsulta`, `generarUrlQR(input, options?)`, `urlQRDesdeFactura`, `formatFechaHora`. `ArcaFacturacion.generateQRUrl` = `generarUrlQR`.
+- Sin red: `armarComprobante(opts, { ahora?, montoIdentificacionConsumidorFinal?, tributosTransparenciaFiscal? }?)`, `calcularTotales(items, { tributos?, tipoC?, descuentoGlobal?, tributosTransparenciaFiscal? })`, `transparenciaFiscal({ iva?, tributos? }, { tributosTransparenciaFiscal? }?)` → `{ ivaContenido, otrosImpuestosNacionalesIndirectos }`, `checkIdentificacionConsumidorFinal({ docTipo?, moneda?, cotizacion? }, total, tope?)`, `resolverCbteTipo(emisor, receptor, clase?)`, `requiereRecuperacion`, `intentoDesdeComprobante`, `coincideConIntento`, `facturaResultDesdeConsulta`, `generarUrlQR(input, options?)`, `urlQRDesdeFactura`, `formatFechaHora`. `ArcaFacturacion.generateQRUrl` = `generarUrlQR`.
 - Enums: `CbteTipo`, `Concepto`, `DocTipo`, `CondicionIva`, `IvaTipo` (`IVA_RATES`), `Moneda`, `TributoTipo`, `TipoExpo`, `NOTA_CREDITO_MAP`, `NOTA_DEBITO_MAP` (original → NC/ND), `CBTES_ASOCIABLES` (`Record<cbteTipo, cbteTipo[]>`: tipos asociables a cada tipo, validación 10040), `TRIBUTOS_TRANSPARENCIA_FISCAL` ([1, 4]), `MONTO_IDENTIFICACION_CONSUMIDOR_FINAL` (10000000).
 - `Moneda`: PES, DOL, '060' euro, '012' real, '011' peso uruguayo, '033' peso chileno, '029' guaraní, '031' peso boliviano, '032' peso colombiano, '010' peso mexicano, '021' libra, '019' yen, '009' franco suizo, '018' dólar canadiense, '064' yuan. Tabla completa: `getMonedas()`.
 - Códigos: `WSFE_ERRORES_INTERNOS` [500, 501, 502], `WSFEX_ERRORES_INTERNOS` [500, 501, 502, 505], `WSFE_ERRORES_AUTH` [600, 601], `WSFEX_ERRORES_AUTH` [1000, 1001], `WSFE_NUMERO_NO_CORRESPONDE` 10016, `WSFE_CAEA_NUMERO_NO_CORRESPONDE` 703.
@@ -183,7 +183,7 @@ Guía completa, nacional y por provincia: https://github.com/ramiidv/arca-sdks/b
 
 - Nacional: Anexo II RG 1415, CAE y vencimiento, QR (RG 4892, `generarUrlQR`/`urlQRDesdeFactura`), condición IVA del receptor (RG 5616).
 - Transparencia fiscal (Ley 27.743, RG 5614/2024): a consumidor final, exento o monotributista (clase B; no en C) va el título "Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)" con "IVA Contenido" y "Otros Impuestos Nacionales Indirectos". `FacturaResult.importes.transparenciaFiscal` = `{ ivaContenido, otrosImpuestosNacionalesIndirectos }` (ausente en clase C; "otros" = tributos 1 y 4 por defecto, configurable).
-- Consumidor final con total >= $10.000.000: hay que identificarlo (RG 5700/2025); con docTipo 99 el SDK lanza ArcaValidationError (field 'docTipo') antes de enviar.
+- Consumidor final con total >= $10.000.000: hay que identificarlo (RG 5700/2025); con docTipo 99 el SDK lanza ArcaValidationError (field 'docTipo'; en la API raw 'invoices[i].docTipo') antes de enviar. Excepción: moneda extranjera sin cotización (canMisMonExt 'S'), que rechaza ARCA con 10015.
 - Provincias: leyendas de defensa del consumidor (ej. PBA Línea 148, CABA 147), alícuota de Ingresos Brutos a consumidor final (CABA, Mendoza, Entre Ríos desde 01/01/2027), datos de percepciones de IIBB (tributo 7). Detalle en la guía. Hacé las leyendas configurables por jurisdicción del local, no fijas en el código.
 
 ## Manejo de errores

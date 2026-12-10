@@ -23,6 +23,7 @@ import { FileTicketStorage } from '@ramiidv/arca-common';
 import { generarUrlQR } from '@ramiidv/arca-common';
 import { LegacyTlsMode } from '@ramiidv/arca-common';
 import { MemoryTicketStorage } from '@ramiidv/arca-common';
+import { MONTO_IDENTIFICACION_CONSUMIDOR_FINAL } from '@ramiidv/arca-common';
 import { QR_URL } from '@ramiidv/arca-common';
 import { QRInput } from '@ramiidv/arca-common';
 import { QROptions } from '@ramiidv/arca-common';
@@ -34,6 +35,8 @@ import type { ServiceStatus } from '@ramiidv/arca-common';
 import { ServiceTransport } from '@ramiidv/arca-common';
 import { SoapServiceClient } from '@ramiidv/arca-common';
 import { TicketStorage } from '@ramiidv/arca-common';
+import { TransparenciaFiscal } from '@ramiidv/arca-common';
+import { TRIBUTOS_TRANSPARENCIA_FISCAL } from '@ramiidv/arca-common';
 import { WsaaClient } from '@ramiidv/arca-common';
 
 export { AccessTicket }
@@ -283,7 +286,7 @@ export function calcularTotales(items: LineItem[], opts?: {
     }[];
     tipoC?: boolean;
     descuentoGlobal?: number;
-    tributosTransparencia?: readonly number[];
+    tributosTransparenciaFiscal?: readonly number[];
 }): {
     importes: Importes;
     iva: AlicuotaIva[];
@@ -377,7 +380,7 @@ export enum CbteTipo {
 }
 
 // @public
-export function checkIdentificacionConsumidorFinal(opts: Pick<FacturarOpts, 'docTipo' | 'moneda' | 'cotizacion'>, total: number, tope?: number): void;
+export function checkIdentificacionConsumidorFinal(opts: Pick<FacturarOpts, 'docTipo' | 'moneda' | 'cotizacion'>, total: number, tope?: number, campo?: string): void;
 
 // @public (undocumented)
 export type ClaseComprobante = 'factura' | 'nota_credito' | 'nota_debito';
@@ -885,8 +888,7 @@ export interface MonedaItem {
     id: string;
 }
 
-// @public
-export const MONTO_IDENTIFICACION_CONSUMIDOR_FINAL = 10000000;
+export { MONTO_IDENTIFICACION_CONSUMIDOR_FINAL }
 
 // @public
 export const NOTA_CREDITO_MAP: Record<number, number>;
@@ -1007,18 +1009,14 @@ export enum TipoExpo {
     SERVICIOS = 2
 }
 
-// @public
-export interface TransparenciaFiscal {
-    ivaContenido: number;
-    otrosImpuestosNacionalesIndirectos: number;
-}
+export { TransparenciaFiscal }
 
 // @public
 export function transparenciaFiscal(comprobante: {
     iva?: readonly (Pick<AlicuotaIva, 'importe'> & Partial<AlicuotaIva>)[];
     tributos?: readonly (Pick<Tributo, 'importe'> & Partial<Tributo>)[];
 }, opts?: {
-    tributos?: readonly number[];
+    tributosTransparenciaFiscal?: readonly number[];
 }): TransparenciaFiscal;
 
 // @public (undocumented)
@@ -1030,8 +1028,7 @@ export interface Tributo {
     importe: number;
 }
 
-// @public
-export const TRIBUTOS_TRANSPARENCIA_FISCAL: readonly number[];
+export { TRIBUTOS_TRANSPARENCIA_FISCAL }
 
 // @public (undocumented)
 export enum TributoTipo {
