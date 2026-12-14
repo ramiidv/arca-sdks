@@ -296,6 +296,35 @@ describe('errores de negocio', () => {
     expect(err.errors).toEqual([{ code: 3005, msg: 'Nota inexistente' }]);
   });
 
+  it.each(['A', 'O'])(
+    'una emisión con errores y resultado %s es incierta: pudo haberse registrado',
+    async (resultado) => {
+      const fetch = mockFetch(
+        ok(
+          'aceptarFECred',
+          `<operacionFECredReturn><resultado>${resultado}</resultado><idCtaCte><codCtaCte>1</codCtaCte></idCtaCte>` +
+            '<arrayErrores><codigoDescripcion><codigo>1103</codigo><descripcion>Reinténtelo más tarde</descripcion></codigoDescripcion></arrayErrores></operacionFECredReturn>',
+        ),
+      );
+      const err = await client(fetch)
+        .aceptarFECred(AUTH, {
+          idCtaCte: { codCtaCte: 1 },
+          saldoAceptado: 10,
+          codMoneda: 'PES',
+          cotizacionMonedaUlt: 1,
+        })
+        .catch((e) => e);
+      expect(err).toBeInstanceOf(ArcaResponseError);
+      expect(err).not.toBeInstanceOf(ArcaServiceError);
+      expect(err.uncertain).toBe(true);
+      expect(err.message).toContain('[1103] Reinténtelo más tarde');
+      expect(err.message).toContain(`resultado ${resultado}`);
+      expect(err.cause).toBeInstanceOf(ArcaServiceError);
+      expect(err.cause.errors).toEqual([{ code: 1103, msg: 'Reinténtelo más tarde' }]);
+      expect(fetch.calls).toHaveLength(1);
+    },
+  );
+
   it('rechazarNotaDC con resultado R → ArcaRechazoError con operacion rechazarNotaDC', async () => {
     const fetch = mockFetch(
       ok(

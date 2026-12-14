@@ -136,7 +136,8 @@ export class ArcaFecred extends ArcaSdkBase<'wsfecred'> {
    * `ArcaRechazoError` (con `errors` y `observaciones`); otros errores de ARCA,
    * como `ArcaServiceError`. Lo que devuelve siempre es una operación aprobada
    * (`A` u `O`). Si la respuesta se pierde (`ArcaSoapError` con `uncertain`) o
-   * no se puede leer (`ArcaResponseError` con `uncertain`), consultá el estado
+   * no se puede leer, o trae errores junto con un `resultado` que no es `R`
+   * (`ArcaResponseError` con `uncertain`), consultá el estado
    * con `consultarCtaCte` antes de reintentar.
    */
   aceptarFECred(params: AceptarFecredParams, opts?: CallOptions): Promise<OperacionFecredResult> {
