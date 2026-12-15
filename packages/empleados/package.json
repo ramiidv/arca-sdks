@@ -1,6 +1,6 @@
 {
   "name": "@ramiidv/arca-empleados",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "description": "TypeScript SDK para generar el archivo TXT de ingreso masivo de relaciones laborales de Simplificación Registral (ARCA, ex AFIP): altas, bajas y modificaciones",
   "author": "ramiidv",
   "license": "MIT",

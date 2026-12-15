@@ -1,6 +1,6 @@
 {
   "name": "@ramiidv/arca-facturacion",
-  "version": "7.2.0",
+  "version": "7.2.1",
   "description": "SDK para Facturación Electrónica con ARCA (ex AFIP) - WSFE, WSFEX, CAEA, QR",
   "author": "ramiidv",
   "license": "MIT",
