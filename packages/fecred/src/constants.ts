@@ -106,5 +106,8 @@ export type TipoCodAutorizacion = 'A' | 'E';
  * Errores de WSFECRED que se resuelven reintentando más tarde (manual v2.0.3,
  * errores genéricos): 1103 "La operación no pudo realizarse, reinténtelo más
  * tarde". Llegan como `ArcaServiceError` con el código en `errors[].code`.
+ * En una emisión que además trae un `resultado` que no es `R`, el error es un
+ * `ArcaResponseError` con `uncertain` (el `ArcaServiceError` va en `cause`):
+ * verificá el estado antes de reintentar.
  */
 export const WSFECRED_ERRORES_REINTENTABLES: readonly number[] = [1103];

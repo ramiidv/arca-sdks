@@ -108,7 +108,7 @@ El SDK completa el número (último autorizado + 1), la fecha (hora de Argentina
 | `alreadyAuthenticatedCooldownMs` | `number`                        | 2 min / 10 min     | Espera tras `coe.alreadyAuthenticated` (producción / homologación); `0` la desactiva                 |
 | `paramCacheTTLMs`                | `number`                        | `86400000`         | TTL del cache de tablas de parámetros (0 lo desactiva). Puntos de venta y cotizaciones no se cachean |
 | `endpoints`                      | `{ wsaa?, wsfe?, wsfex? }`      | —                  | URLs propias (proxy, mock)                                                                           |
-| `montoIdentificacionConsumidorFinal` | `number`                    | `10000000`         | Total en pesos desde el que se rechaza localmente un comprobante con `docTipo` 99 (RG 5700/2025), también en la API raw. `Infinity` lo desactiva |
+| `montoIdentificacionConsumidorFinal` | `number`                    | `10000000`         | Total en pesos desde el que se rechaza localmente un comprobante con `docTipo` 99 (RG 5700/2025), también en la API raw. No se controla al informar un comprobante con CAEA. `Infinity` lo desactiva |
 | `tributosTransparenciaFiscal`    | `number[]`                      | `[1, 4]`           | Tributos que suman en `importes.transparenciaFiscal.otrosImpuestosNacionalesIndirectos` (RG 5614). Con `[]`, "otros" da 0 |
 | `legacyTls`                      | `'auto' \| 'never' \| 'always'` | `'auto'`           | Transporte TLS para los hosts de producción con DH de 1024 bits (ver [Entornos](#entornos))          |
 | `maxResponseBytes`               | `number`                        | `52428800`         | Tamaño máximo del body de una respuesta (50 MB)                                                      |
@@ -324,7 +324,7 @@ validación 10175).
 | Seguros de Caución: 2901/2902 en 1, 2, 3, 6, 7 y 8, de 1 a 30 caracteres, en igual cantidad, hasta 6000 opcionales                                                                                                      | 10273-10276, 10280, 10281         |
 | Factura/NC/ND B al No Categorizado (23000000000) con importes gravados y sin tributos: tributo 13 (con otros tributos, la 10283 solo observa)                                                                           | 10067                             |
 | Moneda: `PES` con cotización 1; extranjera con cotización (hasta 4 enteros), salvo `canMisMonExt: 'S'`                                                                                                                  | 10038, 10039, 10241               |
-| Consumidor final sin identificar (`docTipo` 99): total en pesos menor que `montoIdentificacionConsumidorFinal` ($10.000.000). En moneda extranjera se convierte con `cotizacion`; sin cotización (`canMisMonExt: 'S'`) no se controla localmente y lo rechaza ARCA. También en la API raw (`docTipo`, `impTotal`, `monCotiz`) | 10015 (RG 5700/2025)              |
+| Consumidor final sin identificar (`docTipo` 99): total en pesos menor que `montoIdentificacionConsumidorFinal` ($10.000.000). En moneda extranjera se convierte con `cotizacion`; sin cotización (`canMisMonExt: 'S'`) no se controla localmente y lo rechaza ARCA. También en la API raw (`docTipo`, `impTotal`, `monCotiz`), salvo al informar un comprobante con CAEA | 10015 (RG 5700/2025)              |
 | Compradores: solo A, B, C o M (no FCE) con concepto 1; al menos 2 (uno es el receptor), CUIT/CUIL/CDI de 11 dígitos, sin repetir, porcentajes con 2 decimales que suman 100 y el receptor entre los de mayor porcentaje | 10134-10147, 10150, 10194         |
 | API raw: `ImpTotal` = suma de importes; `ImpIVA` y `ImpTrib` = suma de sus arrays (margen del manual)                                                                                                                   | 10048, 10023, 10029               |
 | API raw: `CondicionIVAReceptorId` obligatorio, también con `DocTipo` 99                                                                                                                                                 | 10246                             |
@@ -463,6 +463,8 @@ Si ARCA rechaza el comprobante, `registrarFacturaCAEA` lanza `ArcaRechazoError`
 (`operacion: 'FECAEARegInformativo'`; con la validación 703, `requiereRecuperacion(error)` es
 `true`), y `sinMovimientoCAEA`, con `operacion: 'FECAEASinMovimientoInformar'`. `registrarCAEA`
 (raw) devuelve la respuesta tal cual.
+
+Al informar no se controla `montoIdentificacionConsumidorFinal`: el comprobante ya se emitió.
 
 ### Parámetros y estado
 

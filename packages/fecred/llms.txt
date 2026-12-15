@@ -89,8 +89,8 @@ await fecred.informarFacturaAgtDptoCltv({ idCtaCte, ctaAgente: { cuitAgente, idC
 
 - `ArcaValidationError`: parámetros inválidos (antes de pedir ticket o llamar a ARCA). `field`, `details`.
 - `ArcaRechazoError` (subclase de `ArcaServiceError`, `code` `ARCA_RECHAZO`): una emisión con `resultado = 'R'`. `operacion` (método de ARCA), `errors` (arrayErrores) y `observaciones`, `{ code, msg, rawCode? }[]`. No se registró nada.
-- `ArcaServiceError`: `arrayErrores` / `arrayErroresFormato` sin `resultado = 'R'`. `errors: { code, msg, rawCode? }[]` (errores y después observaciones). Mensaje `WSFECRED <operación>: ...`. `WSFECRED_ERRORES_REINTENTABLES` = [1103] ("reinténtelo más tarde"): no se procesó, se puede reintentar más tarde.
-- `ArcaResponseError`: respuesta que no cumple el XSD (falta un campo obligatorio, S/N inválido). `uncertain = true` en emisiones (ej: sin `resultado`).
+- `ArcaServiceError`: `arrayErrores` / `arrayErroresFormato` sin `resultado = 'R'`. `errors: { code, msg, rawCode? }[]` (errores y después observaciones). Mensaje `WSFECRED <operación>: ...`. `WSFECRED_ERRORES_REINTENTABLES` = [1103] ("reinténtelo más tarde"): no se procesó, se puede reintentar más tarde (no en una emisión con `resultado` A u O: ahí es un `ArcaResponseError` incierto).
+- `ArcaResponseError`: respuesta que no cumple el XSD (falta un campo obligatorio, S/N inválido). `uncertain = true` en emisiones (ej: sin `resultado`, o con errores y un `resultado` que no es `R`: los errores van en `cause`, un `ArcaServiceError`).
 - `ArcaSoapError`: HTTP / timeout / SOAP Fault. `uncertain = true` solo en emisiones (respuesta perdida, Fault Server). Con `uncertain` (cualquiera de los dos): pudo haberse registrado → verificar con `consultarCtaCte` o `consultarHistorialEstadosCtaCte` antes de reintentar.
 - `ArcaAuthError`: falla de WSAA o SOAP Fault `wscommon_*` de WSFECRED (auth rechazado; no se procesó). `ArcaTicketVigenteError` (`retryable: true`, `retryAfterMs`): WSAA rechazó el login por el lapso de retención y no hay un TA utilizable en memoria ni en el `ticketStorage`.
 

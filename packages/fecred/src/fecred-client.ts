@@ -1,6 +1,7 @@
 import {
   ArcaAuthError,
   ArcaRechazoError,
+  ArcaResponseError,
   ArcaServiceError,
   ArcaSoapError,
   SoapServiceClient,
@@ -104,7 +105,8 @@ function authFault(e: unknown): ArcaAuthError | undefined {
  * modificar) se envían como `kind: 'emision'`: nunca se reintentan y, si la
  * respuesta se pierde, el `ArcaSoapError` tiene `uncertain = true`. Una
  * emisión con `resultado` `R` se lanza como `ArcaRechazoError`; una respuesta
- * con forma inesperada, como `ArcaResponseError` (`uncertain` en las emisiones).
+ * con forma inesperada, como `ArcaResponseError` (`uncertain` en las emisiones),
+ * igual que una emisión que trae errores junto con otro `resultado`.
  *
  * Un SOAP Fault `wscommon_*` (rechazo del `authRequest`) se lanza como
  * `ArcaAuthError`: la operación no se procesó.
@@ -127,9 +129,11 @@ export class FecredClient extends SoapServiceClient {
    * Llama a `method` con el wrapper `<method>Request` (o Body vacío si `auth`
    * es `null`), `SOAPAction = namespace + method`, y chequea errores de negocio:
    * en una emisión, `resultado` `R` → `ArcaRechazoError` (con o sin errores);
-   * si no, `arrayErrores`/`arrayErroresFormato` → `ArcaServiceError` (con las
-   * observaciones al final de `errors`). La respuesta queda como texto
-   * (`parseNumbers: false`) para decodificarla con los schemas.
+   * con errores y otro `resultado` → `ArcaResponseError` con `uncertain` (el
+   * `ArcaServiceError` va en `cause`); si no, `arrayErrores`/`arrayErroresFormato`
+   * → `ArcaServiceError` (con las observaciones al final de `errors`). La
+   * respuesta queda como texto (`parseNumbers: false`) para decodificarla con
+   * los schemas.
    */
   private async call(
     method: string,
@@ -169,7 +173,16 @@ export class FecredClient extends SoapServiceClient {
     }
     if (errors.some((e) => e.code !== 0 || e.rawCode !== undefined)) {
       const details = [...errors, ...this.observaciones(result, method)];
-      throw new ArcaServiceError(`${SERVICE} ${method}: ${formatServiceErrors(details)}`, details);
+      const error = new ArcaServiceError(`${SERVICE} ${method}: ${formatServiceErrors(details)}`, details);
+      const resultado = kind === 'emision' ? result['resultado'] : undefined;
+      if (typeof resultado === 'string' && resultado !== '') {
+        throw new ArcaResponseError(
+          `${error.message} (la respuesta también trae resultado ${resultado}: verificá el estado antes de reintentar)`,
+          true,
+          { cause: error },
+        );
+      }
+      throw error;
     }
     return result;
   }

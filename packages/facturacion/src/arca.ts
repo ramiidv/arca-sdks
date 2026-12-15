@@ -110,6 +110,11 @@ export class ArcaFacturacion extends ArcaSdkBase<ArcaService> {
   private readonly paramCacheTTLMs: number;
   /** Opciones de la config que usan `armarComprobante` y la emisión. */
   private readonly opcionesComprobante: Omit<OpcionesComprobante, 'ahora'>;
+  /**
+   * Las mismas, sin el tope de identificación del consumidor final: un
+   * comprobante con CAEA ya se emitió y hay que poder informarlo.
+   */
+  private readonly opcionesCAEA: Omit<OpcionesComprobante, 'ahora'>;
 
   /**
    * @throws ArcaValidationError si el CUIT no es válido (dígito verificador), o si
@@ -127,6 +132,10 @@ export class ArcaFacturacion extends ArcaSdkBase<ArcaService> {
     this.opcionesComprobante = {
       montoIdentificacionConsumidorFinal: tope,
       tributosTransparenciaFiscal: tributos ? [...tributos] : undefined,
+    };
+    this.opcionesCAEA = {
+      ...this.opcionesComprobante,
+      montoIdentificacionConsumidorFinal: Number.POSITIVE_INFINITY,
     };
 
     const endpoints = config.endpoints ?? {};
@@ -299,7 +308,7 @@ export class ArcaFacturacion extends ArcaSdkBase<ArcaService> {
   }
 
   private async emitirComprobante(opts: FacturarOpts, call?: CallOptions): Promise<FacturaResult> {
-    const { detail, importes } = await this.prepararComprobante(opts, call);
+    const { detail, importes } = await this.prepararComprobante(opts, this.opcionesComprobante, call);
     const result = await this.crearFactura({ ptoVta: opts.ptoVta, cbteTipo: opts.cbteTipo, invoices: [detail] }, call);
     return this.resultadoEmision('FECAESolicitar', result, opts, detail, importes);
   }
@@ -339,8 +348,13 @@ export class ArcaFacturacion extends ArcaSdkBase<ArcaService> {
    * Los importes se calculan antes de consultar el último comprobante, así un
    * descuento inválido no gasta una consulta.
    */
-  private async prepararComprobante(opts: FacturarOpts, call?: CallOptions, ahora: Date = this.wsaa.now()) {
-    const totales = validarYTotalizar(opts, { ...this.opcionesComprobante, cuitEmisor: this.cuitNum, ahora });
+  private async prepararComprobante(
+    opts: FacturarOpts,
+    opciones: Omit<OpcionesComprobante, 'ahora'>,
+    call?: CallOptions,
+  ) {
+    const ahora = this.wsaa.now();
+    const totales = validarYTotalizar(opts, { ...opciones, cuitEmisor: this.cuitNum, ahora });
     const cbteNro = opts.cbteNro ?? (await this.siguienteComprobante(opts.ptoVta, opts.cbteTipo, call));
     return buildInvoiceDetail(opts, cbteNro, ahora, totales);
   }
@@ -683,9 +697,11 @@ export class ArcaFacturacion extends ArcaSdkBase<ArcaService> {
    * lleva `CAEA` y `CbteFchHsGen` (yyyymmddhhmmss, obligatorio desde la RG 5782).
    * Devuelve la respuesta de ARCA tal cual: un comprobante con `resultado` "R"
    * **no** lanza `ArcaRechazoError` (sí `registrarFacturaCAEA`).
+   *
+   * No controla `montoIdentificacionConsumidorFinal`: el comprobante ya se emitió.
    */
   async registrarCAEA(request: CaeaRegInfRequest, call?: CallOptions): Promise<CaeaRegInfResult> {
-    validateInvoiceRequest(request, this.opcionesComprobante);
+    validateInvoiceRequest(request, this.opcionesCAEA);
     request.invoices.forEach((inv, i) => {
       if (!inv.caea) fail(`invoices[${i}].caea`, 'caea es requerido');
       if (!inv.cbteFchHsGen)
@@ -713,6 +729,8 @@ export class ArcaFacturacion extends ArcaSdkBase<ArcaService> {
    *   (nunca la fecha del informe).
    * - `cbteNro`: default último autorizado + 1.
    *
+   * No controla `montoIdentificacionConsumidorFinal`: el comprobante ya se emitió.
+   *
    * @example
    * ```ts
    * const result = await arca.registrarFacturaCAEA(caea.caea, {
@@ -734,7 +752,7 @@ export class ArcaFacturacion extends ArcaSdkBase<ArcaService> {
     const hsGen = formatFechaHora(opts.fechaHoraGeneracion, 'fechaHoraGeneracion');
     const { fechaHoraGeneracion: _, ...facturarOpts } = opts;
     const fecha = opts.fecha ?? hsGen.slice(0, 8);
-    const { detail, importes } = await this.prepararComprobante({ ...facturarOpts, fecha }, call);
+    const { detail, importes } = await this.prepararComprobante({ ...facturarOpts, fecha }, this.opcionesCAEA, call);
     const enviado = { ...detail, caea: caea, cbteFchHsGen: hsGen };
 
     const result = await this.registrarCAEA(

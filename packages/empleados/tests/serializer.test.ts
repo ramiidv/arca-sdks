@@ -294,6 +294,19 @@ describe('padding y overflow por campo (sin truncado silencioso)', () => {
     expect(() => serial({ retribucion: 1.234 })).toThrow(/2 decimales/);
   });
 
+  it.each([5000.005, 12345.678, 850000.004, 1000000.001, 99999999.995])(
+    'retribución %d: más de 2 decimales es error, no se redondea',
+    (retribucion) => {
+      expect(() => serial({ retribucion })).toThrow(/2 decimales/);
+    },
+  );
+
+  it('retribución: admite el error de una cuenta con number', () => {
+    expect(campo(serial({ retribucion: 0.1 + 0.2 }), 'retribucion')).toBe('000000000000030');
+    expect(campo(serial({ retribucion: 850000.1 + 0.2 + 0.1 }), 'retribucion')).toBe('000000085000040');
+    expect(campo(serial({ retribucion: 1.15 * 100 }), 'retribucion')).toBe('000000000011500');
+  });
+
   it('CUIL debe tener 11 dígitos', () => {
     expect(() => serializarRegistro({ movimiento: 'AT', cuil: '2012345678' })).toThrow(/11 dígitos/);
     expect(() => serializarRegistro({ movimiento: 'AT', cuil: '201234567861' })).toThrow(/11 dígitos/);

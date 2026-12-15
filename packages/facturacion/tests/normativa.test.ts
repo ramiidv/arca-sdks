@@ -219,7 +219,7 @@ describe('identificación del consumidor final (RG 5700/2025)', () => {
     expect(mock.fn).not.toHaveBeenCalled();
   });
 
-  it('rige en notaCredito, notaDebito y registrarFacturaCAEA', async () => {
+  it('rige en notaCredito y notaDebito', async () => {
     const arca = await arcaDePrueba();
     const mock = mockArcaFetch({});
     const items = [{ total: 10_000_000, iva: IvaTipo.IVA_21 }];
@@ -227,14 +227,6 @@ describe('identificación del consumidor final (RG 5700/2025)', () => {
     const rechazos = [
       arca.notaCredito({ ptoVta: 1, cbteNro: 2, fecha: '20261030', comprobanteOriginal: original, items }),
       arca.notaDebito({ ptoVta: 1, cbteNro: 2, fecha: '20261030', comprobanteOriginal: original, items }),
-      arca.registrarFacturaCAEA('31234567890123', {
-        ptoVta: 5,
-        cbteTipo: CbteTipo.FACTURA_B,
-        cbteNro: 10,
-        fecha: '20261030',
-        fechaHoraGeneracion: '20261030143210',
-        items,
-      }),
     ];
     for (const r of rechazos) {
       const err = await r.catch((e) => e);
@@ -355,21 +347,12 @@ describe('identificación del consumidor final en la API raw', () => {
     ).not.toThrow();
   });
 
-  it('crearFactura y registrarCAEA no llegan a ARCA; el tope de la config se respeta', async () => {
+  it('crearFactura no llega a ARCA; el tope de la config se respeta', async () => {
     const arca = await arcaDePrueba();
     const mock = mockArcaFetch({});
-    for (const r of [
-      arca.crearFactura({ ptoVta: 1, cbteTipo: 6, invoices: [inv] }),
-      arca.registrarCAEA({
-        ptoVta: 5,
-        cbteTipo: 6,
-        invoices: [{ ...inv, caea: '31234567890123', cbteFchHsGen: '20261030143210' }],
-      }),
-    ]) {
-      const err = await r.catch((e) => e);
-      expect(err).toBeInstanceOf(ArcaValidationError);
-      expect(err.field).toBe('invoices[0].docTipo');
-    }
+    const err = await arca.crearFactura({ ptoVta: 1, cbteTipo: 6, invoices: [inv] }).catch((e) => e);
+    expect(err).toBeInstanceOf(ArcaValidationError);
+    expect(err.field).toBe('invoices[0].docTipo');
     expect(mock.fn).not.toHaveBeenCalled();
 
     const sinTope = await arcaDePrueba({ montoIdentificacionConsumidorFinal: Number.POSITIVE_INFINITY });

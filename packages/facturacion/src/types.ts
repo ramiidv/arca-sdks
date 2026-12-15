@@ -42,9 +42,10 @@ export interface ArcaConfig extends ArcaSdkConfig {
    * Total en pesos desde el que un comprobante con `docTipo` 99 (consumidor
    * final sin identificar) se rechaza localmente con `ArcaValidationError`.
    * Default: `MONTO_IDENTIFICACION_CONSUMIDOR_FINAL` ($10.000.000, RG 5700/2025).
-   * `Infinity` desactiva el control. Rige también en la API raw (`crearFactura`,
-   * `registrarCAEA`). En moneda extranjera sin cotización (`canMisMonExt` "S")
-   * no se controla localmente: ahí lo rechaza ARCA con el error 10015.
+   * `Infinity` desactiva el control. Rige también en la API raw (`crearFactura`),
+   * pero no al informar un comprobante con CAEA, que ya se emitió. En moneda
+   * extranjera sin cotización (`canMisMonExt` "S") no se controla localmente:
+   * ahí lo rechaza ARCA con el error 10015.
    */
   montoIdentificacionConsumidorFinal?: number;
   /**

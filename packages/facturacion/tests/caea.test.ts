@@ -128,6 +128,27 @@ describe('CAEA: informar comprobantes (FECAEARegInformativo)', () => {
     items: [{ total: 121, iva: IvaTipo.IVA_21 }],
   };
 
+  // El comprobante de contingencia ya se emitió: hay que poder informarlo.
+  it.each([undefined, 1000])('no controla el tope de identificación del consumidor final (tope: %s)', async (tope) => {
+    const arca = await arcaDePrueba({ montoIdentificacionConsumidorFinal: tope });
+    const mock = mockArcaFetch({ FECAEARegInformativo: regInfAprobado(10) });
+    const grande = { ...opts, fecha: '20261103', items: [{ total: 12_100_000, iva: IvaTipo.IVA_21 }] };
+    const res = await arca.registrarFacturaCAEA(CAEA, { ...grande, fechaHoraGeneracion: '20261103143210' });
+    expect(res.cae).toBe(CAEA);
+
+    const sinTope = await arcaDePrueba({ montoIdentificacionConsumidorFinal: Number.POSITIVE_INFINITY });
+    const { request: detail } = sinTope.armarComprobante(grande);
+    const { ptoVta, cbteTipo } = opts;
+    await expect(
+      arca.registrarCAEA({ ptoVta, cbteTipo, invoices: [{ ...detail, caea: CAEA, cbteFchHsGen: '20261103143210' }] }),
+    ).resolves.toBeDefined();
+    expect(mock.count('FECAEARegInformativo')).toBe(2);
+
+    // Con CAE se sigue controlando.
+    await expect(arca.facturar(grande)).rejects.toBeInstanceOf(ArcaValidationError);
+    expect(() => arca.armarComprobante(grande)).toThrow(ArcaValidationError);
+  });
+
   it('envía CAEA y CbteFchHsGen al final del detalle; CbteFch = fecha de generación', async () => {
     const arca = await arcaDePrueba();
     const mock = mockArcaFetch({ FECAEARegInformativo: regInfAprobado(10) });

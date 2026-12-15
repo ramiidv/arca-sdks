@@ -224,12 +224,12 @@ function formatearRetribucion(c: CampoDiseno, value: unknown, o: OpcionesResuelt
   if (!Number.isFinite(value) || value < 0) {
     fail(c, value, `debe ser un importe finito y no negativo (se recibió ${value}).`);
   }
-  const centavosExactos = value * 100;
-  const centavos = Math.round(centavosExactos);
-  if (Math.abs(centavosExactos - centavos) > 1e-6 * Math.max(1, Math.abs(centavosExactos))) {
+  const centavos = Math.round(value * 100);
+  if (!Number.isSafeInteger(centavos)) fail(c, value, 'importe demasiado grande.');
+  // La tolerancia cubre el error de una cuenta con number, no decimales de más.
+  if (Math.abs(value - centavos / 100) > 1e-6 * Math.min(Math.max(0.01, value), 1)) {
     fail(c, value, `admite como máximo 2 decimales (se recibió ${value}).`);
   }
-  if (!Number.isSafeInteger(centavos)) fail(c, value, 'importe demasiado grande.');
   const digits = String(centavos);
   if (digits.length > c.longitud) {
     fail(
