@@ -1,6 +1,6 @@
 {
   "name": "@ramiidv/arca-fecred",
-  "version": "0.8.4",
+  "version": "0.8.5",
   "description": "TypeScript SDK para el web service WSFECRED de ARCA (ex AFIP) - Factura de Crédito Electrónica MiPyME",
   "author": "ramiidv",
   "license": "MIT",

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.4
+
+### Patch Changes
+
+- 8452fab: Una `retribucion` con más de 2 decimales es siempre un error, como dice la documentación. Antes, desde $5.000 se redondeaba al centavo sin avisar. Si calculás la retribución, redondeala a 2 decimales.
+
 ## 0.6.3
 
 ### Patch Changes
